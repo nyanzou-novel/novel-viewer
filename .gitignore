@@ -1,0 +1,19 @@
+# Signing secrets: never publish
+signing/
+**/signing/
+*.jks
+*.keystore
+*password*.txt
+
+# Build outputs
+build/
+**/build/
+*.dex
+
+# Release binaries are attached to GitHub Releases, not committed
+release-assets/
+
+# Local files
+.DS_Store
+__pycache__/
+*.pyc
