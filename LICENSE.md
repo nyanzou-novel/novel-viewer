@@ -1,8 +1,8 @@
-# 小説ビューワー 利用条件
+# 未発表原稿小説読書ビューワー 利用条件
 
 Required Notice: Copyright (c) 2026 猫蔵
 
-小説ビューワー本体は、PolyForm Noncommercial License 1.0.0 の条件で利用できます。
+未発表原稿小説読書ビューワー本体は、PolyForm Noncommercial License 1.0.0 の条件で利用できます。
 
 分かりやすく言うと、非営利目的であれば、
 
