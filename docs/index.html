@@ -6,9 +6,9 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="apple-mobile-web-app-title" content="小説ビューワー">
+<meta name="apple-mobile-web-app-title" content="未発表原稿小説読書ビューワー">
 <meta name="theme-color" content="#2c3e50">
-<title>小説ビューワー v1.4.0</title>
+<title>未発表原稿小説読書ビューワー v1.4.1</title>
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
 <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png">
@@ -172,7 +172,7 @@
 
 <section id="home-screen" hidden>
   <div class="home-inner">
-    <h1>小説ビューワー</h1>
+    <h1>未発表原稿小説読書ビューワー</h1>
     <p class="home-lead">未発表原稿を、外部へ送らずに読むためのビューワーです。タイトルをタップすると、前回読んだ続きから開きます。</p>
     <h2 class="home-heading">📚 本棚</h2>
     <div id="home-books"></div>
@@ -302,7 +302,7 @@ function renderBook(rawBook){
   const book=normalizeBook(rawBook);if(!book)return showToast('作品データを開けませんでした');
   const generation=++operationGeneration;homeScreen.hidden=true;
   currentBook=book; prefs.lastBookId=book.id; savePrefs(); searchFrom=0;lastSearchQuery='';
-  document.title=book.title+' | 小説ビューワー';
+  document.title=book.title+' | 未発表原稿小説読書ビューワー';
   const lines=(book.text||'').replace(/\r\n?/g,'\n').split('\n');
   const frag=document.createDocumentFragment();
   lines.forEach((line,idx)=>{
@@ -391,7 +391,7 @@ async function showHome(){
   if(fileLoading)return;
   clearTimeout(saveTimer);const generation=++operationGeneration;await persistPosition().catch(()=>{});if(generation!==operationGeneration)return;
   currentBook=null; searchFrom=0;
-  document.title='小説ビューワー';
+  document.title='未発表原稿小説読書ビューワー';
   viewer.innerHTML='';
   homeScreen.hidden=false;
   progressBadge.textContent='0%';
@@ -507,13 +507,13 @@ async function exportBackup(){
   try{
     const books=await getAllBooks();
     const json=JSON.stringify({app:'my-novel-viewer',version:1,exportedAt:new Date().toISOString(),books},null,2);
-    const now=new Date(),fileName='小説ビューワー_バックアップ_'+now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0')+'-'+String(now.getDate()).padStart(2,'0')+'.json';
+    const now=new Date(),fileName='未発表原稿小説読書ビューワー_バックアップ_'+now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0')+'-'+String(now.getDate()).padStart(2,'0')+'.json';
     if(window.AndroidBridge?.saveTextFile){window.AndroidBridge.saveTextFile(fileName,json);return}
     const blob=new Blob([json],{type:'application/json'});
     if(navigator.canShare&&navigator.share){
       const file=new File([blob],fileName,{type:'application/json'});
       if(navigator.canShare({files:[file]})){
-        try{await navigator.share({files:[file],title:'小説ビューワー バックアップ'});return}
+        try{await navigator.share({files:[file],title:'未発表原稿小説読書ビューワー バックアップ'});return}
         catch(shareErr){if(shareErr?.name==='AbortError')return}
       }
     }
@@ -526,7 +526,7 @@ async function handleBackupFile(file){
   try{
     if(file.size>MAX_FILE_BYTES)throw new Error('バックアップが大きすぎます');
     const data=JSON.parse(await file.text());
-    if(data?.app!=='my-novel-viewer'||data?.version!==1||!Array.isArray(data.books))throw new Error('小説ビューワーのバックアップ形式ではありません');
+    if(data?.app!=='my-novel-viewer'||data?.version!==1||!Array.isArray(data.books))throw new Error('未発表原稿小説読書ビューワーのバックアップ形式ではありません');
     if(data.books.length>MAX_BACKUP_BOOKS)throw new Error('冊数が多すぎます');
     const normalized=data.books.map(normalizeBook);
     if(normalized.some(b=>!b))throw new Error('壊れた作品データが含まれています');
