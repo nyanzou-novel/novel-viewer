@@ -11,11 +11,11 @@ Excel原稿を、そのまま小説として縦書きで読めます。原稿の
 
 ## ダウンロード
 
-最新版は GitHub Releases からダウンロードしてください。
+最新版は [GitHub Releases](https://github.com/nyanzou-novel/novel-viewer/releases/tag/v1.4.0) からダウンロードしてください。
 
-- **Android版**：`小説ビューワー_Android版_v1.4.0_20261224.apk`
-- **Mac・PC版**：`小説ビューワー_Mac・PC版_v1.4.0_20261224.html`
-- **全部入り**：`小説ビューワー_v1.4.0_無料公開版_20261224.zip`
+- **Android版**：[小説ビューワー_Android版_v1.4.0_20261224.apk](https://github.com/nyanzou-novel/novel-viewer/releases/download/v1.4.0/_Android._v1.4.0_20261224.apk)
+- **Mac・PC版**：[小説ビューワー_Mac・PC版_v1.4.0_20261224.html](https://github.com/nyanzou-novel/novel-viewer/releases/download/v1.4.0/_Mac.PC._v1.4.0_20261224.html)
+- **全部入り**：[小説ビューワー_v1.4.0_無料公開版_20261224.zip](https://github.com/nyanzou-novel/novel-viewer/releases/download/v1.4.0/_v1.4.0_._20261224.zip)
 
 ## 配布ファイルのSHA-256
 
@@ -25,7 +25,7 @@ Excel原稿を、そのまま小説として縦書きで読めます。原稿の
 
 ## iPhone / iPad
 
-iPhone・iPadではPWA版を使います。GitHub Pagesで公開したURLをSafariで開き、「共有」→「ホーム画面に追加」を選んでください。
+iPhone・iPadではPWA版を使います。[iPhone・iPad版](https://nyanzou-novel.github.io/novel-viewer/)をSafariで開き、「共有」→「ホーム画面に追加」を選んでください。
 
 PWA版のファイルは [`docs/`](docs/) にあります。
 
