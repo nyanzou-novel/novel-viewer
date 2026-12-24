@@ -1,21 +1,21 @@
 # -*- coding: utf-8 -*-
-"""PC/Macで単体HTMLとして開ける小説ビューワーを生成する。"""
+"""PC/Macで単体HTMLとして開ける未発表原稿小説読書ビューワーを生成する。"""
 from pathlib import Path
 import base64
 import hashlib
 import re
 
-VERSION = 'v1.4.0'
+VERSION = 'v1.4.1'
 BUILD_DATE = '20261224'
 
 # このファイルは src/pc/ と作業用フォルダの両方から実行できる。
 _here = Path(__file__).resolve()
 if (_here.parents[1] / 'android/assets/index.html').exists():
     base = _here.parents[1] / 'android/assets'
-    out = _here.parents[2] / f'release-assets/小説ビューワー_Mac・PC版_{VERSION}_{BUILD_DATE}.html'
+    out = _here.parents[2] / f'release-assets/未発表原稿小説読書ビューワー_Mac・PC版_{VERSION}_{BUILD_DATE}.html'
 else:
     base = Path.home() / 'workspace/novel_viewer_android/assets'
-    out = Path.home() / f'workspace/your_files/novel_viewer_pc/小説ビューワー_Mac・PC版_{VERSION}_{BUILD_DATE}.html'
+    out = Path.home() / f'workspace/your_files/novel_viewer_pc/未発表原稿小説読書ビューワー_Mac・PC版_{VERSION}_{BUILD_DATE}.html'
 
 html = (base / 'index.html').read_text(encoding='utf-8')
 
@@ -54,12 +54,12 @@ window.__PDFJS_LOADER__=async()=>{{
 html = replace_once_required(html, '<style>', loader + '<style>', '<style>')
 
 html = re.sub(r'<link\s+rel="icon"[^>]*>\r?\n?', '', html, count=1)
-html, title_count = re.subn(r'<title>.*?</title>', f'<title>小説ビューワー Mac・PC版 {VERSION}</title>', html, count=1, flags=re.DOTALL)
+html, title_count = re.subn(r'<title>.*?</title>', f'<title>未発表原稿小説読書ビューワー Mac・PC版 {VERSION}</title>', html, count=1, flags=re.DOTALL)
 if title_count != 1:
     raise RuntimeError('置換対象が見つかりません: <title>')
 
 license_comment = f"""<!--
-小説ビューワー Mac・PC版 {VERSION}
+未発表原稿小説読書ビューワー Mac・PC版 {VERSION}
 Required Notice: Copyright (c) 2026 猫蔵
 本体ライセンス: PolyForm Noncommercial License 1.0.0
 https://polyformproject.org/licenses/noncommercial/1.0.0
