@@ -1,0 +1,670 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="小説ビューワー">
+<meta name="theme-color" content="#2c3e50">
+<title>小説ビューワー v1.4.0</title>
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
+<link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png">
+<script src="./lib/xlsx.full.min.js"></script>
+<script src="./lib/mammoth.browser.min.js"></script>
+<style>
+  :root{
+    --bg:#fff; --text:#222; --bar:#f4f4f4; --font-size:18px;
+    --font:"Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif;
+    --header-h:54px;
+  }
+  body.theme-sepia{--bg:#f6f1e7;--text:#3b3228;--bar:#eae2d3}
+  body.theme-dark{--bg:#1a1a1a;--text:#dcdcdc;--bar:#2a2a2a}
+  body.font-gothic{--font:"Hiragino Kaku Gothic ProN","Yu Gothic","Noto Sans JP",sans-serif}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:var(--text);font-family:var(--font);height:100vh;height:100dvh;width:100vw;overflow:hidden}
+  header{
+    position:fixed;inset:0 0 auto 0;z-index:30;background:var(--bar);
+    padding:calc(8px + env(safe-area-inset-top)) calc(10px + env(safe-area-inset-right)) 8px calc(10px + env(safe-area-inset-left));
+    display:flex;flex-wrap:wrap;gap:6px;align-items:center;
+    border-bottom:1px solid rgba(128,128,128,.25);box-shadow:0 2px 8px rgba(0,0,0,.12)
+  }
+  header.hidden{display:none}
+  button,label.file-btn{
+    padding:6px 9px;font-size:12px;border:1px solid rgba(128,128,128,.4);border-radius:4px;
+    background:var(--bg);color:var(--text);cursor:pointer;font-family:sans-serif;white-space:nowrap
+  }
+  .primary-btn{background:#1a73e8!important;color:#fff!important;border-color:#1a73e8!important;font-weight:bold}
+  button,label.file-btn{touch-action:manipulation}
+  button:active,label.file-btn:active{opacity:.7}
+  input[type=file]{display:none}
+  #toast{
+    position:fixed;top:calc(16px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);
+    background:rgba(30,30,30,.92);color:#fff;padding:8px 16px;border-radius:20px;font-size:13px;
+    font-family:sans-serif;z-index:60;opacity:0;pointer-events:none;transition:opacity .25s;
+    max-width:90%;text-align:center
+  }
+  #toast.show{opacity:1}
+  .modal-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:50;justify-content:center;align-items:center;padding:16px}
+  .modal-overlay.open{display:flex}
+  .modal-box{background:var(--bg);color:var(--text);width:100%;max-width:460px;max-height:84vh;max-height:84dvh;border-radius:8px;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 4px 20px rgba(0,0,0,.3)}
+  .modal-header{padding:12px 16px;background:var(--bar);display:flex;justify-content:space-between;align-items:center;font-family:sans-serif;font-weight:bold;font-size:14px;border-bottom:1px solid rgba(128,128,128,.2)}
+  .modal-body{overflow-y:auto;padding:12px;font-family:sans-serif;display:flex;flex-direction:column;gap:8px}
+  .list-item{padding:10px 12px;border-bottom:1px solid rgba(128,128,128,.15);font-size:14px;cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:8px}
+  .list-item:hover{background:var(--bar)}
+  .list-item-title{flex:1;word-break:break-all}
+  .list-item-meta{display:block;font-size:11px;opacity:.65;margin-top:3px}
+  .del-btn{padding:4px 8px;font-size:11px;color:#d93025;border-color:#d93025}
+  .paste-input{width:100%;padding:8px;border:1px solid rgba(128,128,128,.4);border-radius:4px;background:var(--bg);color:var(--text);font-size:16px}
+  textarea.paste-input{height:180px;resize:vertical;line-height:1.5}
+  .row{display:flex;gap:8px;flex-wrap:wrap}
+  .row>*{flex:1}
+  #viewer{
+    scroll-padding-top:calc(var(--header-h) + 14px);scroll-padding-right:calc(20px + env(safe-area-inset-right));touch-action:manipulation;
+    width:100%;height:100vh;height:100dvh;
+    padding:calc(var(--header-h) + 14px) calc(20px + env(safe-area-inset-right)) calc(58px + env(safe-area-inset-bottom)) calc(20px + env(safe-area-inset-left));
+    font-size:var(--font-size);line-height:1.9;letter-spacing:.05em;
+    overflow-wrap:anywhere;line-break:strict;-webkit-overflow-scrolling:touch
+  }
+  #viewer p{margin-bottom:1em;text-indent:1em}
+  #viewer p.blank{height:.7em;margin-bottom:.3em;text-indent:0}
+  #viewer p.heading{text-indent:0;font-weight:bold;font-size:1.12em;margin-top:1.2em}
+  #viewer p.bookmark-pinned{background:rgba(255,193,7,.16);border-radius:2px}
+  #viewer.mode-vertical-h p.bookmark-pinned,#viewer.mode-vertical-v p.bookmark-pinned{border-right:3px solid #ff9800}
+  #viewer.mode-horizontal p.bookmark-pinned{border-left:3px solid #ff9800;padding-left:6px}
+  #viewer p.flash{background:rgba(255,160,0,.45)!important;transition:background 1.2s ease-out}
+  #viewer.mode-horizontal{writing-mode:horizontal-tb;overflow-y:auto;overflow-x:hidden}
+  #viewer.mode-vertical-h{writing-mode:vertical-rl;text-orientation:upright;overflow-x:auto;overflow-y:hidden}
+  #viewer.mode-vertical-h p{margin-bottom:0;margin-left:1em}
+  #viewer.mode-vertical-h p.blank{width:.7em;height:auto;margin-left:.3em}
+  #viewer.mode-vertical-v{writing-mode:horizontal-tb;overflow-y:auto;overflow-x:hidden}
+  #viewer.mode-vertical-v p{
+    writing-mode:vertical-rl;text-orientation:upright;height:calc(100vh - var(--header-h) - 92px);height:calc(100dvh - var(--header-h) - 92px);
+    max-width:100%;overflow-x:auto;margin:0 auto 2em;padding:8px;
+    border-bottom:1px dashed rgba(128,128,128,.25)
+  }
+  #viewer.mode-vertical-v p.blank{height:0;margin:0;padding:0;border:0;overflow:hidden}
+  #home-screen{position:fixed;inset:var(--header-h) 0 0 0;z-index:20;background:var(--bg);overflow-y:auto;padding:28px 20px calc(76px + env(safe-area-inset-bottom));font-family:sans-serif}
+  #home-screen[hidden]{display:none}
+  .home-inner{max-width:720px;margin:0 auto}
+  .home-inner h1{font-family:var(--font);font-size:30px;margin-bottom:10px}
+  .home-lead{font-size:14px;line-height:1.7;opacity:.78;margin-bottom:24px}
+  .home-heading{font-size:15px;margin-bottom:10px}
+  .home-book{display:block;width:100%;text-align:left;padding:16px;margin-bottom:10px;border-radius:10px;font-size:17px;line-height:1.45;white-space:normal}
+  .home-book-title{display:block;font-family:var(--font);font-weight:bold}
+  .home-book-meta{display:block;font-size:12px;opacity:.68;margin-top:5px}
+  .home-author{margin-top:28px;padding-top:16px;border-top:1px solid rgba(128,128,128,.25);font-size:13px;line-height:1.8;opacity:.82}
+  .home-author a{color:inherit}
+  .home-empty{padding:18px;border:1px dashed rgba(128,128,128,.45);border-radius:10px;line-height:1.7;opacity:.8}
+  #bottom-controls{position:fixed;bottom:calc(12px + env(safe-area-inset-bottom));right:calc(12px + env(safe-area-inset-right));display:flex;gap:6px;align-items:center;z-index:30}
+  #progress-badge{font-size:11px;padding:6px 10px;border-radius:20px;background:var(--bar);border:1px solid rgba(128,128,128,.35);opacity:.92;font-family:sans-serif}
+  #toggle-menu{opacity:.92;padding:6px 12px;border-radius:20px;background:var(--bar)}
+</style>
+</head>
+<body>
+<header id="menu-bar">
+  <label class="file-btn primary-btn">📂 開く<input type="file" id="file-input"></label>
+  <button onclick="showHome()">🏠 ホーム</button>
+  <button onclick="openBookshelfModal()">📚 本棚</button>
+  <button onclick="openPasteModal()">📋 貼付</button>
+  <button onclick="openTocModal()">📑 目次</button>
+  <button onclick="searchInBook()">🔎 検索</button>
+  <button onclick="setMode('mode-vertical-h')">縦書き(横)</button>
+  <button onclick="setMode('mode-vertical-v')">縦書き(縦)</button>
+  <button onclick="setMode('mode-horizontal')">横書き</button>
+  <button onclick="changeFontSize(-2)">A-</button>
+  <button onclick="changeFontSize(2)">A+</button>
+  <button id="font-btn" onclick="toggleFont()">明朝</button>
+  <button onclick="cycleTheme()">背景</button>
+  <button onclick="saveBookmarkHere()">📌 保存</button>
+  <button onclick="jumpToBookmark()">🔖 しおりへ</button>
+</header>
+
+<div id="search-modal" class="modal-overlay" onclick="closeModalOnBg(event,'search-modal')">
+  <div class="modal-box">
+    <div class="modal-header"><span>🔎 本文を検索</span><button onclick="closeModal('search-modal')">✕ 閉じる</button></div>
+    <div class="modal-body">
+      <input type="search" id="search-query" class="paste-input" placeholder="検索する言葉を入力">
+      <button class="primary-btn" style="padding:10px;font-size:13px" onclick="runSearch()">次を検索</button>
+    </div>
+  </div>
+</div>
+<div id="toast"></div>
+
+<div id="bookshelf-modal" class="modal-overlay" onclick="closeModalOnBg(event,'bookshelf-modal')">
+  <div class="modal-box">
+    <div class="modal-header"><span>📚 本棚（タップで開く）</span><button onclick="closeModal('bookshelf-modal')">✕ 閉じる</button></div>
+    <div class="modal-body">
+      <div class="row">
+        <button onclick="exportBackup()">⬇ バックアップ保存</button>
+        <label class="file-btn" style="text-align:center">⬆ バックアップ復元<input type="file" id="backup-input"></label>
+      </div>
+      <div id="bookshelf-list"></div>
+    </div>
+  </div>
+</div>
+
+<div id="paste-modal" class="modal-overlay" onclick="closeModalOnBg(event,'paste-modal')">
+  <div class="modal-box">
+    <div class="modal-header"><span>📋 本文を貼り付けて開く</span><button onclick="closeModal('paste-modal')">✕ 閉じる</button></div>
+    <div class="modal-body">
+      <button class="primary-btn" style="padding:10px;font-size:13px" onclick="pasteFromClipboard()">📥 クリップボードから自動貼付</button>
+      <input type="text" id="paste-title" class="paste-input" placeholder="作品タイトル（空欄なら1行目を自動使用）">
+      <textarea id="paste-text" class="paste-input" placeholder="ここに小説の本文を貼り付けてください..."></textarea>
+      <button class="primary-btn" style="padding:10px;font-size:13px" onclick="savePastedNovel()">保存して開く</button>
+    </div>
+  </div>
+</div>
+
+<div id="toc-modal" class="modal-overlay" onclick="closeModalOnBg(event,'toc-modal')">
+  <div class="modal-box">
+    <div class="modal-header"><span>📑 目次</span><button onclick="closeModal('toc-modal')">✕ 閉じる</button></div>
+    <div class="modal-body" id="toc-list"></div>
+  </div>
+</div>
+
+<main id="viewer" class="mode-vertical-h">
+  <p>「📂 開く」から小説ファイルを選ぶか、「📋 貼付」から本文を貼り付けてください。</p>
+  <p>読んだ位置は自動で保存されます。📌は別に残したい場所のしおりです。</p>
+</main>
+
+<section id="home-screen" hidden>
+  <div class="home-inner">
+    <h1>小説ビューワー</h1>
+    <p class="home-lead">未発表原稿を、外部へ送らずに読むためのビューワーです。タイトルをタップすると、前回読んだ続きから開きます。</p>
+    <h2 class="home-heading">📚 本棚</h2>
+    <div id="home-books"></div>
+    <p class="home-author">製作者：猫蔵（ニャンゾウ）<br>
+    <a href="https://x.com/nyanzou_novel" target="_blank" rel="noopener noreferrer">X</a> ／
+    <a href="https://nyan0099.booth.pm" target="_blank" rel="noopener noreferrer">BOOTH「猫蔵の創作工房」</a></p>
+  </div>
+</section>
+
+<div id="bottom-controls">
+  <span id="progress-badge">0%</span>
+  <button id="toggle-menu" onclick="toggleMenu()">メニュー</button>
+</div>
+
+<script>
+const DB_NAME='my_novel_viewer_db', STORE_NAME='books', PREFS_KEY='my_novel_viewer_prefs';
+const viewer=document.getElementById('viewer'), menuBar=document.getElementById('menu-bar');
+const progressBadge=document.getElementById('progress-badge'), toastEl=document.getElementById('toast');
+const homeScreen=document.getElementById('home-screen'), homeBooks=document.getElementById('home-books');
+let currentBook=null, saveTimer=null, searchFrom=0, lastSearchQuery='', operationGeneration=0, fileLoadGeneration=0, fileLoading=false;
+const MAX_FILE_BYTES=50*1024*1024, MAX_TEXT_CHARS=5000000, MAX_LINES=200000, MAX_BACKUP_BOOKS=1000;
+let prefs={mode:'mode-vertical-h',fontSize:18,font:'mincho',themeIndex:0,lastBookId:null};
+const themes=['','theme-sepia','theme-dark'];
+const headingRe=/^(第[0-9０-９一二三四五六七八九十百千]+[章話節編回]|プロローグ|エピローグ|序章|終章|幕間|番外編|【.+】|[#＃]{1,3}\s*)/;
+
+function showToast(msg){toastEl.textContent=msg;toastEl.classList.add('show');clearTimeout(showToast._t);showToast._t=setTimeout(()=>toastEl.classList.remove('show'),2400)}
+function normalizePrefs(){const modes=['mode-vertical-h','mode-vertical-v','mode-horizontal'];if(!modes.includes(prefs.mode))prefs.mode='mode-vertical-h';prefs.fontSize=Math.min(36,Math.max(12,Number(prefs.fontSize)||18));prefs.font=prefs.font==='gothic'?'gothic':'mincho';prefs.themeIndex=[0,1,2].includes(prefs.themeIndex)?prefs.themeIndex:0;if(typeof prefs.lastBookId!=='string')prefs.lastBookId=null}
+function loadPrefs(){try{prefs={...prefs,...JSON.parse(localStorage.getItem(PREFS_KEY)||'{}')}}catch(_){} normalizePrefs();applyPrefs()}
+function savePrefs(){try{localStorage.setItem(PREFS_KEY,JSON.stringify(prefs))}catch(_){}}
+function applyPrefs(){
+  setMode(prefs.mode,false);
+  document.documentElement.style.setProperty('--font-size',prefs.fontSize+'px');
+  document.body.classList.toggle('font-gothic',prefs.font==='gothic');
+  document.getElementById('font-btn').textContent=prefs.font==='gothic'?'ゴシック':'明朝';
+  document.body.classList.remove('theme-sepia','theme-dark');
+  if(themes[prefs.themeIndex])document.body.classList.add(themes[prefs.themeIndex]);
+}
+function syncHeaderHeight(){document.documentElement.style.setProperty('--header-h',menuBar.classList.contains('hidden')?'0px':menuBar.offsetHeight+'px')}
+if(window.ResizeObserver)new ResizeObserver(syncHeaderHeight).observe(menuBar);window.addEventListener('resize',syncHeaderHeight);
+
+function normalizeBook(raw){
+  if(!raw||typeof raw!=='object'||typeof raw.id!=='string'||!raw.id||raw.id.length>200||typeof raw.text!=='string'||raw.text.length>MAX_TEXT_CHARS)return null;
+  const lines=raw.text.split('\n').length;
+  const clampPos=v=>typeof v==='number'&&Number.isFinite(v)?Math.min(Math.max(0,Math.floor(v)),Math.max(0,lines-1)):undefined;
+  return {id:raw.id,title:(typeof raw.title==='string'&&raw.title.trim()?raw.title.trim().slice(0,200):'無題'),text:raw.text,
+    updatedAt:typeof raw.updatedAt==='number'&&Number.isFinite(raw.updatedAt)?raw.updatedAt:0,
+    bookmarkIndex:clampPos(raw.bookmarkIndex),positionIndex:clampPos(raw.positionIndex),
+    bookmarkRatio:typeof raw.bookmarkRatio==='number'&&Number.isFinite(raw.bookmarkRatio)?Math.min(1,Math.max(0,raw.bookmarkRatio)):0,
+    positionRatio:typeof raw.positionRatio==='number'&&Number.isFinite(raw.positionRatio)?Math.min(1,Math.max(0,raw.positionRatio)):0};
+}
+function openDB(){return new Promise((resolve,reject)=>{
+  if(!window.indexedDB)return reject(new Error('IndexedDB unavailable'));
+  const req=indexedDB.open(DB_NAME,1);
+  req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains(STORE_NAME))req.result.createObjectStore(STORE_NAME,{keyPath:'id'})};
+  req.onsuccess=()=>{const db=req.result;if(!db.objectStoreNames.contains(STORE_NAME)){db.close();reject(new Error('books store missing'))}else resolve(db)};
+  req.onerror=()=>reject(req.error);req.onblocked=()=>reject(new Error('IndexedDB blocked'));
+})}
+async function idb(mode,fn){const db=await openDB();return new Promise((resolve,reject)=>{
+  let result;const tx=db.transaction(STORE_NAME,mode),req=fn(tx.objectStore(STORE_NAME));
+  if(req){req.onsuccess=()=>{result=req.result};req.onerror=()=>reject(req.error)}
+  tx.oncomplete=()=>{db.close();resolve(result)};tx.onerror=()=>{db.close();reject(tx.error)};tx.onabort=()=>{db.close();reject(tx.error||new Error('IndexedDB aborted'))};
+})}
+const FALLBACK_BOOKS_KEY='my_novel_viewer_books_fallback';
+let indexedDBAvailablePromise=null;
+function fallbackBooks(){
+  const raw=localStorage.getItem(FALLBACK_BOOKS_KEY);if(!raw)return[];
+  try{const books=JSON.parse(raw);return Array.isArray(books)?books.map(normalizeBook).filter(Boolean):[]}
+  catch(_){try{localStorage.setItem(FALLBACK_BOOKS_KEY+'_corrupt_'+Date.now(),raw);localStorage.removeItem(FALLBACK_BOOKS_KEY)}catch(__){}return[]}
+}
+function saveFallbackBooks(books){localStorage.setItem(FALLBACK_BOOKS_KEY,JSON.stringify(books.map(normalizeBook).filter(Boolean)))}
+async function useIndexedDB(){
+  if(!indexedDBAvailablePromise)indexedDBAvailablePromise=(async()=>{try{const db=await openDB();db.close();return true}catch(_){return false}})();
+  return indexedDBAvailablePromise;
+}
+async function putBook(rawBook){
+  const book=normalizeBook(rawBook);if(!book)throw new Error('保存できない作品データです');
+  if(await useIndexedDB()){
+    try{await idb('readwrite',s=>s.put(book));const rest=fallbackBooks().filter(b=>b.id!==book.id);if(rest.length!==fallbackBooks().length)saveFallbackBooks(rest);return book}
+    catch(_){indexedDBAvailablePromise=Promise.resolve(false)}
+  }
+  const books=fallbackBooks(),index=books.findIndex(b=>b.id===book.id);
+  if(index>=0)books[index]=book;else books.push(book);saveFallbackBooks(books);return book;
+}
+async function getAllBooks(){
+  const fallback=fallbackBooks();let indexed=[];
+  if(await useIndexedDB()){
+    try{indexed=((await idb('readonly',s=>s.getAll()))||[]).map(normalizeBook).filter(Boolean)}
+    catch(_){indexedDBAvailablePromise=Promise.resolve(false)}
+  }
+  const merged=new Map();
+  for(const book of [...indexed,...fallback]){
+    const old=merged.get(book.id);if(!old||(book.updatedAt||0)>=(old.updatedAt||0))merged.set(book.id,book);
+  }
+  const books=[...merged.values()];
+  if(await useIndexedDB()&&fallback.length){
+    try{for(const book of fallback){const current=merged.get(book.id);if(current)await idb('readwrite',s=>s.put(current))}localStorage.removeItem(FALLBACK_BOOKS_KEY)}catch(_){}
+  }
+  return books;
+}
+async function getBook(id){return (await getAllBooks()).find(b=>b.id===id)}
+async function deleteBook(id){
+  if(await useIndexedDB()){try{await idb('readwrite',s=>s.delete(id))}catch(_){}}
+  saveFallbackBooks(fallbackBooks().filter(b=>b.id!==id));
+  if(prefs.lastBookId===id){prefs.lastBookId=null;savePrefs()}
+}
+
+function setMode(mode,save=true){
+  const idx=currentBook?getCurrentParagraphIndex():null;
+  viewer.classList.remove('mode-horizontal','mode-vertical-h','mode-vertical-v');
+  viewer.classList.add(mode); prefs.mode=mode; if(save)savePrefs();
+  if(idx!==null)requestAnimationFrame(()=>scrollToParagraph(idx,false));
+  updateProgress();
+}
+function changeFontSize(d){const idx=currentBook?getCurrentParagraphIndex():null;prefs.fontSize=Math.min(36,Math.max(12,prefs.fontSize+d));document.documentElement.style.setProperty('--font-size',prefs.fontSize+'px');savePrefs();if(idx!==null)requestAnimationFrame(()=>scrollToParagraph(idx,false))}
+function toggleFont(){const idx=currentBook?getCurrentParagraphIndex():null;prefs.font=prefs.font==='gothic'?'mincho':'gothic';applyPrefs();savePrefs();if(idx!==null)requestAnimationFrame(()=>scrollToParagraph(idx,false))}
+function cycleTheme(){prefs.themeIndex=(prefs.themeIndex+1)%themes.length;applyPrefs();savePrefs()}
+function toggleMenu(){menuBar.classList.toggle('hidden');syncHeaderHeight()}
+function openModal(id){document.getElementById(id).classList.add('open')}
+function closeModal(id){document.getElementById(id).classList.remove('open')}
+function closeModalOnBg(e,id){if(e.target.id===id)closeModal(id)}
+viewer.addEventListener('dblclick',toggleMenu);
+document.addEventListener('keydown',e=>{if(e.key==='Escape')document.querySelectorAll('.modal-overlay.open').forEach(m=>m.classList.remove('open'))});
+
+function renderBook(rawBook){
+  clearTimeout(saveTimer);
+  if(currentBook&&currentBook.id!==rawBook?.id)persistPosition().catch(()=>{});
+  const book=normalizeBook(rawBook);if(!book)return showToast('作品データを開けませんでした');
+  const generation=++operationGeneration;homeScreen.hidden=true;
+  currentBook=book; prefs.lastBookId=book.id; savePrefs(); searchFrom=0;lastSearchQuery='';
+  document.title=book.title+' | 小説ビューワー';
+  const lines=(book.text||'').replace(/\r\n?/g,'\n').split('\n');
+  const frag=document.createDocumentFragment();
+  lines.forEach((line,idx)=>{
+    const p=document.createElement('p'); p.dataset.index=idx;
+    if(line.trim()===''){p.className='blank';p.textContent='\u00A0'}
+    else{p.textContent=line;if(headingRe.test(line.trim()))p.classList.add('heading')}
+    if(book.bookmarkIndex===idx)p.classList.add('bookmark-pinned');
+    frag.appendChild(p);
+  });
+  viewer.innerHTML=''; viewer.appendChild(frag);
+  requestAnimationFrame(()=>{
+    if(generation!==operationGeneration||currentBook?.id!==book.id)return;homeScreen.hidden=true;
+    const pos=(typeof book.positionIndex==='number')?book.positionIndex:book.bookmarkIndex;
+    if(typeof pos==='number'){scrollToParagraph(pos,false);applyPositionRatio(pos,book.positionRatio||0)}
+    else{viewer.scrollTop=0;viewer.scrollLeft=viewer.scrollWidth}
+    updateProgress();
+  });
+}
+function scrollToParagraph(idx,smooth=true){
+  const target=viewer.querySelector(`p[data-index="${idx}"]`); if(!target)return;
+  const vertical=viewer.classList.contains('mode-vertical-h');
+  target.scrollIntoView({behavior:smooth?'smooth':'auto',block:'start',inline:vertical?'end':'nearest'});
+  if(smooth){target.classList.add('flash');setTimeout(()=>target.classList.remove('flash'),1300)}
+}
+function applyPositionRatio(idx,ratio){
+  const target=viewer.querySelector(`p[data-index="${idx}"]`);if(!target||!ratio)return;
+  if(viewer.classList.contains('mode-vertical-h'))viewer.scrollLeft-=Math.max(0,target.offsetWidth-viewer.clientWidth)*ratio;
+  else viewer.scrollTop+=Math.max(0,target.offsetHeight-viewer.clientHeight)*ratio;
+}
+function currentPositionRatio(idx){
+  const target=viewer.querySelector(`p[data-index="${idx}"]`);if(!target)return 0;const r=target.getBoundingClientRect(),v=viewer.getBoundingClientRect();
+  if(viewer.classList.contains('mode-vertical-h')){const span=Math.max(1,r.width-v.width);return Math.min(1,Math.max(0,(r.right-v.right)/span))}
+  const span=Math.max(1,r.height-v.height);return Math.min(1,Math.max(0,(v.top-r.top)/span));
+}
+function getCurrentParagraphIndex(){
+  const ps=viewer.querySelectorAll('p'); if(!ps.length)return 0;
+  const rect=viewer.getBoundingClientRect(); let lo=0,hi=ps.length-1,ans=0;
+  if(viewer.classList.contains('mode-vertical-h')){
+    // 画面右端にかかっている段落を現在位置にする（長い段落でも次へ飛ばない）
+    while(lo<=hi){const mid=(lo+hi)>>1,r=ps[mid].getBoundingClientRect();
+      if(r.right<=rect.right+4){ans=mid;hi=mid-1}else lo=mid+1}
+    if(ans>0){const prev=ps[ans-1].getBoundingClientRect();if(prev.left<rect.right&&prev.right>rect.left)ans--}
+  }else{
+    while(lo<=hi){const mid=(lo+hi)>>1,r=ps[mid].getBoundingClientRect();
+      if(r.top<=rect.top+menuBar.offsetHeight+14){ans=mid;lo=mid+1}else hi=mid-1}
+  }
+  return ans;
+}
+async function persistPosition(){
+  if(!currentBook)return;
+  const idx=getCurrentParagraphIndex(),ratio=currentPositionRatio(idx);
+  if(currentBook.positionIndex!==idx||Math.abs((currentBook.positionRatio||0)-ratio)>.01){currentBook.positionIndex=idx;currentBook.positionRatio=ratio;currentBook.updatedAt=Date.now();await putBook(currentBook)}
+}
+async function saveBookmarkHere(){
+  if(!currentBook)return showToast('作品が開かれていません');
+  const idx=getCurrentParagraphIndex(); currentBook.bookmarkIndex=idx; currentBook.positionIndex=idx;currentBook.positionRatio=currentPositionRatio(idx);currentBook.bookmarkRatio=currentBook.positionRatio;
+  try{await putBook(currentBook)}catch(_){return showToast('しおりを保存できませんでした')}
+  viewer.querySelectorAll('p.bookmark-pinned').forEach(p=>p.classList.remove('bookmark-pinned'));
+  const t=viewer.querySelector(`p[data-index="${idx}"]`); if(t)t.classList.add('bookmark-pinned');
+  showToast(`しおりを保存しました（${idx+1}行目）`);
+}
+function jumpToBookmark(){
+  if(!currentBook||typeof currentBook.bookmarkIndex!=='number')return showToast('保存されたしおりがありません');
+  scrollToParagraph(currentBook.bookmarkIndex,false);applyPositionRatio(currentBook.bookmarkIndex,currentBook.bookmarkRatio||0);const t=viewer.querySelector(`p[data-index="${currentBook.bookmarkIndex}"]`);if(t){t.classList.add('flash');setTimeout(()=>t.classList.remove('flash'),1300)}
+}
+function updateProgress(){
+  let pct=0;
+  if(viewer.classList.contains('mode-vertical-h')){
+    const max=viewer.scrollWidth-viewer.clientWidth;
+    if(max>0){const dist=viewer.scrollLeft<=0?-viewer.scrollLeft:max-viewer.scrollLeft;pct=Math.round(dist/max*100)}
+  }else{
+    const max=viewer.scrollHeight-viewer.clientHeight;
+    if(max>0)pct=Math.round(viewer.scrollTop/max*100);
+  }
+  progressBadge.textContent=Math.min(100,Math.max(0,pct))+'%';
+}
+viewer.addEventListener('scroll',()=>{
+  updateProgress();
+  clearTimeout(saveTimer); saveTimer=setTimeout(()=>persistPosition().catch(()=>{}),900);
+},{passive:true});
+window.addEventListener('pagehide',()=>{persistPosition().catch(()=>{})});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')persistPosition().catch(()=>{})});
+window.__persistPosition=()=>persistPosition().catch(()=>{});
+
+async function showHome(){
+  if(fileLoading)return;
+  clearTimeout(saveTimer);const generation=++operationGeneration;await persistPosition().catch(()=>{});if(generation!==operationGeneration)return;
+  currentBook=null; searchFrom=0;
+  document.title='小説ビューワー';
+  viewer.innerHTML='';
+  homeScreen.hidden=false;
+  progressBadge.textContent='0%';
+  let books=[];try{books=(await getAllBooks()).sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0))}catch(_){showToast('本棚を読み込めませんでした')}
+  if(generation!==operationGeneration)return;homeBooks.innerHTML='';
+  if(!books.length){
+    const empty=document.createElement('div'); empty.className='home-empty';
+    empty.textContent='本棚に作品はまだありません。上の「📂 開く」から小説ファイルを選ぶか、「📋 貼付」から本文を貼り付けてください。';
+    homeBooks.appendChild(empty); return;
+  }
+  books.forEach(b=>{
+    const lines=(b.text||'').split('\n').length;
+    const pct=lines>1?(typeof b.positionIndex==='number'?Math.min(100,Math.max(0,Math.round(b.positionIndex/(lines-1)*100))):0):Math.round((b.positionRatio||0)*100);
+    const button=document.createElement('button'); button.className='home-book';
+    const title=document.createElement('span'); title.className='home-book-title';
+    title.textContent=(b.id===prefs.lastBookId?'▶ ':'')+(b.title||'無題');
+    const meta=document.createElement('span'); meta.className='home-book-meta';
+    meta.textContent=`${(b.text||'').length.toLocaleString()}字・読了位置 ${pct}%・タップで続きから読む`;
+    button.append(title,meta);
+    button.onclick=()=>renderBook(b);
+    homeBooks.appendChild(button);
+  });
+}
+async function openBookshelfModal(){
+  const listEl=document.getElementById('bookshelf-list');
+  const books=(await getAllBooks()).sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0));
+  listEl.innerHTML='';
+  if(!books.length)listEl.innerHTML='<div style="padding:12px;opacity:.7">保存された作品はありません</div>';
+  books.forEach(b=>{
+    const row=document.createElement('div');row.className='list-item';
+    const title=document.createElement('span');title.className='list-item-title';
+    const lines=(b.text||'').split('\n').length;
+    const pct=lines>1?(typeof b.positionIndex==='number'?Math.min(100,Math.max(0,Math.round(b.positionIndex/(lines-1)*100))):0):Math.round((b.positionRatio||0)*100);
+    title.innerHTML='';
+    title.append(document.createTextNode(b.title||'無題'));
+    const meta=document.createElement('span');meta.className='list-item-meta';
+    meta.textContent=`${(b.text||'').length.toLocaleString()}字・読了位置 ${pct}%`;
+    title.appendChild(meta);
+    title.tabIndex=0;title.setAttribute('role','button');title.onclick=()=>{renderBook(b);closeModal('bookshelf-modal')};title.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();title.onclick()}};
+    const del=document.createElement('button');del.className='del-btn';del.textContent='削除';
+    del.onclick=async e=>{e.stopPropagation();if(confirm(`「${b.title}」を本棚から削除しますか？`)){try{await deleteBook(b.id);if(currentBook?.id===b.id){currentBook=null;closeModal('bookshelf-modal');await showHome()}else openBookshelfModal()}catch(_){showToast('削除できませんでした')}}};
+    row.append(title,del);listEl.appendChild(row);
+  });
+  openModal('bookshelf-modal');
+}
+function openPasteModal(){openModal('paste-modal')}
+async function pasteFromClipboard(){
+  try{
+    const text=window.AndroidBridge?.getClipboardText
+      ? window.AndroidBridge.getClipboardText()
+      : await navigator.clipboard.readText();
+    if(!text)throw new Error('empty clipboard');
+    document.getElementById('paste-text').value=text;showToast('貼り付けました');
+  }catch(_){showToast('自動貼付できませんでした。長押しで貼り付けてください')}
+}
+async function bookIdFor(text,title){
+  try{
+    const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text));
+    return 'book_'+[...new Uint8Array(hash)].map(x=>x.toString(16).padStart(2,'0')).join('').slice(0,32);
+  }catch(_){let h1=0xdeadbeef,h2=0x41c6ce57;for(let i=0;i<text.length;i++){const c=text.charCodeAt(i);h1=Math.imul(h1^c,2654435761);h2=Math.imul(h2^c,1597334677)}return 'book_'+(h2>>>0).toString(16).padStart(8,'0')+(h1>>>0).toString(16).padStart(8,'0')}
+}
+async function saveAndOpen(title,text){
+  text=(text||'').replace(/^\uFEFF/,'').replace(/\r\n?/g,'\n').trim();
+  if(!text)throw new Error('本文が空です');
+  if(text.length>MAX_TEXT_CHARS)throw new Error('本文が大きすぎます（上限500万字）');
+  if(text.split('\n').length>MAX_LINES)throw new Error('行数が多すぎます（上限20万行）');
+  const id=await bookIdFor(text,title), old=await getBook(id).catch(()=>null);
+  const book={id,title:(title||'無題').slice(0,200),text,updatedAt:Date.now(),
+    bookmarkIndex:old?.bookmarkIndex,bookmarkRatio:old?.bookmarkRatio||0,positionIndex:old?.positionIndex,positionRatio:old?.positionRatio||0};
+  let saved=true;try{await putBook(book)}catch(_){saved=false}
+  renderBook(book);
+  if(navigator.storage?.persist)navigator.storage.persist().catch(()=>{});
+  return {book,saved};
+}
+async function savePastedNovel(){
+  const raw=document.getElementById('paste-text').value.trim();
+  if(!raw)return showToast('本文を入力してください');
+  const title=document.getElementById('paste-title').value.trim()||raw.split(/\r?\n/)[0].slice(0,40)||'無題';
+  try{const result=await saveAndOpen(title,raw);document.getElementById('paste-title').value='';document.getElementById('paste-text').value='';closeModal('paste-modal');showToast(result.saved?'本棚に保存しました':'保存できませんでしたが本文を開きました')}catch(err){showToast('開けませんでした：'+(err?.message||err))}
+}
+function openTocModal(){
+  const listEl=document.getElementById('toc-list');listEl.innerHTML='';
+  if(!currentBook){listEl.innerHTML='<div style="padding:12px;opacity:.7">作品が開かれていません</div>';return openModal('toc-modal')}
+  const items=[];
+  viewer.querySelectorAll('p').forEach((p,idx)=>{const t=p.textContent.trim();if(t&&headingRe.test(t))items.push({idx,text:t.slice(0,50)})});
+  if(!items.length)listEl.innerHTML='<div style="padding:12px;opacity:.7">見出しが見つかりませんでした</div>';
+  items.forEach(item=>{
+    const row=document.createElement('div');row.className='list-item';row.textContent=item.text;
+    row.onclick=()=>{scrollToParagraph(item.idx,true);closeModal('toc-modal')};
+    listEl.appendChild(row);
+  });
+  openModal('toc-modal');
+}
+function searchInBook(){
+  if(!currentBook)return showToast('先に作品を開いてください');
+  const input=document.getElementById('search-query');input.value=lastSearchQuery;
+  openModal('search-modal');setTimeout(()=>input.focus(),50);
+}
+function runSearch(){
+  if(!currentBook)return;
+  const q=document.getElementById('search-query').value;if(!q)return showToast('検索する言葉を入れてください');
+  if(q!==lastSearchQuery){searchFrom=0;lastSearchQuery=q}
+  const ps=[...viewer.querySelectorAll('p')];
+  for(let n=0;n<ps.length;n++){
+    const i=(searchFrom+n)%ps.length;
+    if(ps[i].textContent.includes(q)){searchFrom=i+1;closeModal('search-modal');scrollToParagraph(i,true);showToast(`「${q}」が見つかりました`);return}
+  }
+  showToast(`「${q}」は見つかりませんでした`);
+}
+document.getElementById('search-query').addEventListener('keydown',e=>{if(e.key==='Enter')runSearch()});
+
+async function exportBackup(){
+  try{
+    const books=await getAllBooks();
+    const json=JSON.stringify({app:'my-novel-viewer',version:1,exportedAt:new Date().toISOString(),books},null,2);
+    const now=new Date(),fileName='小説ビューワー_バックアップ_'+now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0')+'-'+String(now.getDate()).padStart(2,'0')+'.json';
+    if(window.AndroidBridge?.saveTextFile){window.AndroidBridge.saveTextFile(fileName,json);return}
+    const blob=new Blob([json],{type:'application/json'});
+    if(navigator.canShare&&navigator.share){
+      const file=new File([blob],fileName,{type:'application/json'});
+      if(navigator.canShare({files:[file]})){
+        try{await navigator.share({files:[file],title:'小説ビューワー バックアップ'});return}
+        catch(shareErr){if(shareErr?.name==='AbortError')return}
+      }
+    }
+    const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=fileName;a.click();
+    setTimeout(()=>URL.revokeObjectURL(a.href),10000);
+  }catch(err){if(err?.name!=='AbortError')showToast('バックアップを保存できませんでした')}
+}
+async function handleBackupFile(file){
+  if(!file)return;
+  try{
+    if(file.size>MAX_FILE_BYTES)throw new Error('バックアップが大きすぎます');
+    const data=JSON.parse(await file.text());
+    if(data?.app!=='my-novel-viewer'||data?.version!==1||!Array.isArray(data.books))throw new Error('小説ビューワーのバックアップ形式ではありません');
+    if(data.books.length>MAX_BACKUP_BOOKS)throw new Error('冊数が多すぎます');
+    const normalized=data.books.map(normalizeBook);
+    if(normalized.some(b=>!b))throw new Error('壊れた作品データが含まれています');
+    if(new Set(normalized.map(b=>b.id)).size!==normalized.length)throw new Error('重複した作品IDが含まれています');
+    if(normalized.reduce((sum,b)=>sum+b.text.length,0)>20000000)throw new Error('本文の合計が大きすぎます');
+    const existing=new Set((await getAllBooks()).map(b=>b.id));
+    const overwrite=normalized.filter(b=>existing.has(b.id)).length;
+    if(!confirm(`${normalized.length}冊を復元します。${overwrite?`うち${overwrite}冊は既存作品を上書きします。`:''}よろしいですか？`))return;
+    for(const b of normalized)await putBook(b);
+    if(currentBook&&normalized.some(b=>b.id===currentBook.id)){currentBook=normalized.find(b=>b.id===currentBook.id);renderBook(currentBook)}
+    showToast(`${normalized.length}冊を復元しました`); openBookshelfModal();
+  }catch(err){showToast('復元できませんでした：'+(err?.message||err))}
+  finally{document.getElementById('backup-input').value=''}
+}
+document.getElementById('backup-input').addEventListener('change',e=>handleBackupFile(e.target.files?.[0]));
+
+function decodeTextBuffer(buf){
+  const bytes=new Uint8Array(buf);
+  if(bytes[0]===0xEF&&bytes[1]===0xBB&&bytes[2]===0xBF)return new TextDecoder('utf-8').decode(bytes.subarray(3));
+  if(bytes[0]===0xFF&&bytes[1]===0xFE)return new TextDecoder('utf-16le').decode(bytes.subarray(2));
+  if(bytes[0]===0xFE&&bytes[1]===0xFF)return new TextDecoder('utf-16be').decode(bytes.subarray(2));
+  for(const enc of ['utf-8','shift_jis','euc-jp']){
+    try{return new TextDecoder(enc,{fatal:true}).decode(buf)}catch(_){}
+  }
+  return new TextDecoder('shift_jis').decode(buf);
+}
+function workbookToText(wb){
+  if(!wb?.SheetNames?.length)throw new Error('シートがありません');if(wb.SheetNames.length>500)throw new Error('シート数が多すぎます');
+  const out=[];let cells=0;
+  for(const name of wb.SheetNames){
+    const sheet=wb.Sheets[name];if(wb.Workbook?.Sheets?.find(x=>x.name===name)?.Hidden)continue;
+    const rows=XLSX.utils.sheet_to_json(sheet,{header:1,raw:false,defval:''});cells+=rows.reduce((n,r)=>n+r.length,0);if(cells>2000000)throw new Error('セル数が多すぎます');
+    const lines=rows.map(r=>r.map(c=>String(c??'')).filter(c=>c.trim()!=='').join('　'));
+    while(lines.length&&lines[lines.length-1].trim()==='')lines.pop();
+    if(!lines.some(l=>l.trim()!==''))continue;
+    if(wb.SheetNames.length>1)out.push(`【${name}】`);
+    let blank=false;
+    for(const line of lines){
+      if(line.trim()===''){if(!blank)out.push('');blank=true}
+      else{out.push(line);blank=false}
+    }
+    out.push('');
+  }
+  return out.join('\n');
+}
+let pdfjsLibPromise=null;
+async function loadPdfJs(){
+  if(window.__PDFJS_LOADER__)return window.__PDFJS_LOADER__();
+  if(!pdfjsLibPromise)pdfjsLibPromise=import('./lib/pdf.min.mjs').then(m=>{
+    m.GlobalWorkerOptions.workerSrc=new URL('./lib/pdf.worker.min.mjs',location.href).href;return m;
+  }).catch(err=>{pdfjsLibPromise=null;throw err});
+  return pdfjsLibPromise;
+}
+async function handleBookFile(file){
+  if(!file)return;
+  const generation=++fileLoadGeneration;fileLoading=true;
+  const match=file.name.match(/\.([^.]+)$/),ext=match?match[1].toLowerCase():'';
+  let text='';
+  showToast('読み込んでいます…');
+  try{
+    if(file.size>MAX_FILE_BYTES)throw new Error('ファイルが大きすぎます（上限50MB）');
+    if(ext==='txt'){text=decodeTextBuffer(await file.arrayBuffer())}
+    else if(ext==='xlsx'||ext==='xls'){
+      if(!window.XLSX)throw new Error('Excel解析ライブラリを読み込めませんでした');
+      text=workbookToText(XLSX.read(await file.arrayBuffer(),{type:'array'}));
+    }else if(ext==='csv'){
+      if(!window.XLSX)throw new Error('CSV解析ライブラリを読み込めませんでした');
+      const wb=XLSX.read(decodeTextBuffer(await file.arrayBuffer()),{type:'string',raw:true});
+      const sheet=wb.Sheets[wb.SheetNames[0]];
+      const rows=XLSX.utils.sheet_to_json(sheet,{header:1,raw:true,defval:''});
+      text=rows.map(r=>r.map(c=>String(c??'')).filter(c=>c.trim()!=='').join('　')).join('\n');
+    }else if(ext==='docx'){
+      if(!window.mammoth)throw new Error('Word解析ライブラリを読み込めませんでした');
+      text=(await mammoth.extractRawText({arrayBuffer:await file.arrayBuffer()})).value;
+    }else if(ext==='pdf'){
+      const pdfjsLib=await loadPdfJs().catch(()=>{throw new Error('PDF解析ライブラリを読み込めませんでした')});
+      const loadingTask=pdfjsLib.getDocument({data:await file.arrayBuffer(),isEvalSupported:false,enableScripting:false});
+      const pdf=await loadingTask.promise,pages=[];
+      try{
+        if(pdf.numPages>2000)throw new Error('PDFのページ数が多すぎます');
+        for(let i=1;i<=pdf.numPages;i++){
+          if(generation!==fileLoadGeneration)return;
+          if(i%20===0)showToast(`PDFを読み込んでいます… ${i}/${pdf.numPages}`);
+          const content=await (await pdf.getPage(i)).getTextContent();let page='';
+          for(const item of content.items){
+            if(page&&/[A-Za-z0-9]$/.test(page)&&/^[A-Za-z0-9]/.test(item.str))page+=' ';
+            page+=item.str;if(item.hasEOL)page+='\n';
+          }
+          pages.push(page);
+        }
+      }finally{await loadingTask.destroy().catch(()=>{})}
+      text=pages.join('\n\n');
+      if(!text.trim())throw new Error('PDFから文字を取り出せませんでした（画像だけのPDFかもしれません）');
+    }else throw new Error(ext?'対応していない形式です（TXT / Excel / CSV / Word / PDF）':'拡張子がないため形式を判定できません');
+    if(generation!==fileLoadGeneration)return;
+    const title=file.name.replace(/\.[^.]+$/,'').trim()||'無題';
+    const result=await saveAndOpen(title,text);
+    showToast(result.saved?`「${file.name}」を読み込みました`:'保存できませんでしたが本文を開きました');
+  }catch(err){
+    if(generation===fileLoadGeneration){console.error(err);showToast('読み込みに失敗しました：'+(err?.message||err))}
+  }finally{fileLoading=false;document.getElementById('file-input').value=''}
+}
+document.getElementById('file-input').addEventListener('change',e=>handleBookFile(e.target.files?.[0]));
+window.__nativeFilePicked=async()=>{
+  fileLoading=true;
+  try{
+    const q='?t='+Date.now();
+    const meta=await (await fetch('./picked-file-meta'+q,{cache:'no-store'})).json();
+    const blob=await (await fetch('./picked-file'+q,{cache:'no-store'})).blob();
+    const file=new File([blob],meta.name||'無題');
+    if(meta.kind==='backup')await handleBackupFile(file);else await handleBookFile(file);
+  }catch(err){showToast('選択したファイルを読み込めませんでした：'+(err?.message||err))}
+  finally{fileLoading=false}
+};
+document.querySelectorAll('label.file-btn').forEach(label=>{
+  label.addEventListener('click',e=>{
+    if(!window.AndroidBridge?.openFilePicker)return;
+    e.preventDefault();
+    const input=label.querySelector('input[type=file]');
+    window.AndroidBridge.openFilePicker(input?.id==='backup-input'?'backup':'book');
+  });
+});
+
+window.__handleAndroidBack=()=>{
+  const open=document.querySelector('.modal-overlay.open');
+  if(open){open.classList.remove('open');return true}
+  if(currentBook){showHome();return true}
+  return false;
+};
+(async function init(){
+  if('serviceWorker' in navigator){
+    navigator.serviceWorker.register('./sw.js').then(reg=>{
+      reg.addEventListener('updatefound',()=>{const worker=reg.installing;worker?.addEventListener('statechange',()=>{if(worker.state==='installed'&&navigator.serviceWorker.controller)showToast('新しい版があります。再読み込みしてください')})});
+    }).catch(()=>{});
+  }
+  try{loadPrefs();syncHeaderHeight();await showHome()}
+  catch(err){homeScreen.hidden=false;homeBooks.innerHTML='<div class="home-empty">起動に失敗しました。再読み込みしてください。<br>'+String(err?.message||err).replace(/[<>&]/g,'')+'</div>'}
+})();
+</script>
+</body>
+</html>
