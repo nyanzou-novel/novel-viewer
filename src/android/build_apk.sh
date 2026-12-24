@@ -8,7 +8,7 @@ ANDROID_HOME="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/lib/android-sdk}}"
 ANDROID_JAR="${ANDROID_JAR:-$ANDROID_HOME/platforms/android-23/android.jar}"
 DX="${DX:-$ANDROID_HOME/build-tools/debian/dx}"
 OUT_DIR="$(cd ../.. && pwd)/release-assets"
-OUT_APK="$OUT_DIR/小説ビューワー_Android版_v1.4.0_20261224.apk"
+OUT_APK="$OUT_DIR/未発表原稿小説読書ビューワー_Android版_v1.4.1_20261224.apk"
 
 for required in "$ANDROID_JAR" "$DX" assets/index.html assets/lib/xlsx.full.min.js assets/lib/mammoth.browser.min.js assets/lib/pdf.min.mjs assets/lib/pdf.worker.min.mjs signing/novelviewer-release.jks signing/keystore-password.txt; do
   if [ ! -f "$required" ]; then echo "Missing required file: $required" >&2; exit 1; fi

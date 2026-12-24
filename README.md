@@ -1,4 +1,4 @@
-# 小説ビューワー
+# 未発表原稿小説読書ビューワー
 
 未発表原稿を、外部へ送らずに読むための無料ビューワーです。
 
@@ -11,17 +11,17 @@ Excel原稿を、そのまま小説として縦書きで読めます。原稿の
 
 ## ダウンロード
 
-最新版は [GitHub Releases](https://github.com/nyanzou-novel/novel-viewer/releases/tag/v1.4.0) からダウンロードしてください。
+最新版は [GitHub Releases](https://github.com/nyanzou-novel/novel-viewer/releases/tag/v1.4.1) からダウンロードしてください。
 
-- **Android版**：[小説ビューワー_Android版_v1.4.0_20261224.apk](https://github.com/nyanzou-novel/novel-viewer/releases/download/v1.4.0/_Android._v1.4.0_20261224.apk)
-- **Mac・PC版**：[小説ビューワー_Mac・PC版_v1.4.0_20261224.html](https://github.com/nyanzou-novel/novel-viewer/releases/download/v1.4.0/_Mac.PC._v1.4.0_20261224.html)
-- **全部入り**：[小説ビューワー_v1.4.0_無料公開版_20261224.zip](https://github.com/nyanzou-novel/novel-viewer/releases/download/v1.4.0/_v1.4.0_._20261224.zip)
+- **Android版**：[未発表原稿小説読書ビューワー_Android版_v1.4.1_20261224.apk](https://github.com/nyanzou-novel/novel-viewer/releases/download/v1.4.1/_Android._v1.4.1_20261224.apk)
+- **Mac・PC版**：[未発表原稿小説読書ビューワー_Mac・PC版_v1.4.1_20261224.html](https://github.com/nyanzou-novel/novel-viewer/releases/download/v1.4.1/_Mac.PC._v1.4.1_20261224.html)
+- **全部入り**：[未発表原稿小説読書ビューワー_v1.4.1_無料公開版_20261224.zip](https://github.com/nyanzou-novel/novel-viewer/releases/download/v1.4.1/_v1.4.1_._20261224.zip)
 
 ## 配布ファイルのSHA-256
 
-- `小説ビューワー_Android版_v1.4.0_20261224.apk` SHA-256 `f3731f046cf568aaa8c65b842997fb3c7ce8b2cf74fb312aa6277ea265149dd6`
-- `小説ビューワー_Mac・PC版_v1.4.0_20261224.html` SHA-256 `076e96712cfe2ed7fb63bd0a7beb360be36e003e70902305713a506789817e94`
-- `小説ビューワー_v1.4.0_無料公開版_20261224.zip` SHA-256 `29e417b1e66cfe3d31ae2cc5d0569fdb58cda7c341723b7cd75299487ab38056`
+- `未発表原稿小説読書ビューワー_Android版_v1.4.1_20261224.apk` SHA-256 `4a35eb8c262877469cdfcabfc8ed23ac6c303125373272b1089aedc322250331`
+- `未発表原稿小説読書ビューワー_Mac・PC版_v1.4.1_20261224.html` SHA-256 `48527883f02eddc1f8e1e1a012dcce0947ac95e4deb81bd7d087e70b8a06833c`
+- `未発表原稿小説読書ビューワー_v1.4.1_無料公開版_20261224.zip` SHA-256 `96f76d1bf9177975e89bd3c4af4b33dd183dee906dd3e948bbca838ea8898f25`
 
 ## iPhone / iPad
 
@@ -76,6 +76,6 @@ SheetJS 0.20.3、Mammoth 1.13.1、PDF.js 6.5.438 を使用しています。解�
 
 ## ライセンス
 
-小説ビューワー本体は PolyForm Noncommercial License 1.0.0 です。非営利目的であれば、自分で使うこと、そのまま再配布すること、改造して再公開することができます。お金を取って売ること、その他営利目的で使うことはできません。詳しくは [`LICENSE.md`](LICENSE.md) をご覧ください。
+未発表原稿小説読書ビューワー本体は PolyForm Noncommercial License 1.0.0 です。非営利目的であれば、自分で使うこと、そのまま再配布すること、改造して再公開することができます。お金を取って売ること、その他営利目的で使うことはできません。詳しくは [`LICENSE.md`](LICENSE.md) をご覧ください。
 
 第三者ライブラリには各ライセンスが適用されます。
