@@ -1,4 +1,4 @@
-const CACHE_NAME = 'my-novel-viewer-v1.5.0';
+const CACHE_NAME = 'my-novel-viewer-v1.5.2';
 const ASSETS = [
   './',
   './index.html',
@@ -40,32 +40,40 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
 
   if (request.mode === 'navigate') {
-    event.respondWith(
-      fetch(request).then((response) => {
-        if (response && response.ok) {
-          const copy = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put('./index.html', copy));
-        }
-        return response;
-      }).catch(() => caches.match('./index.html'))
-    );
+    const network = fetch(request).then((response) => {
+      if (response && response.ok && !response.redirected) {
+        const copy = response.clone();
+        return caches.open(CACHE_NAME)
+          .then((cache) => Promise.all([
+            cache.put('./index.html', copy.clone()),
+            cache.put('./', copy)
+          ]))
+          .catch(() => {})
+          .then(() => response);
+      }
+      return response;
+    });
+    event.waitUntil(network.catch(() => {}));
+    event.respondWith(network.catch(() => caches.match('./index.html')));
     return;
   }
 
-  event.respondWith(
-    caches.match(request).then((cached) => {
-      const network = fetch(request).then((response) => {
-        if (response && response.ok) {
-          const copy = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
-        }
-        return response;
-      }).catch((err) => {
-        if (cached) return cached;
-        throw err;
-      });
-      event.waitUntil(network.catch(() => {}));
-      return cached || network;
-    })
-  );
+  const cacheUpdate = caches.match(request).then((cached) => {
+    const network = fetch(request).then((response) => {
+      if (response && response.ok && !response.redirected) {
+        const copy = response.clone();
+        return caches.open(CACHE_NAME)
+          .then((cache) => cache.put(request, copy))
+          .catch(() => {})
+          .then(() => response);
+      }
+      return response;
+    }).catch((err) => {
+      if (cached) return cached;
+      throw err;
+    });
+    return { cached, network };
+  });
+  event.waitUntil(cacheUpdate.then(({ network }) => network).catch(() => {}));
+  event.respondWith(cacheUpdate.then(({ cached, network }) => cached || network));
 });

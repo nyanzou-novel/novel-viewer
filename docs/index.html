@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="未発表原稿小説読書ビューワー">
 <meta name="theme-color" content="#2c3e50">
-<title>未発表原稿小説読書ビューワー v1.5.0</title>
+<title>未発表原稿小説読書ビューワー v1.5.2</title>
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
 <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png">
@@ -82,12 +82,12 @@
   /* 傍点表示（v1.5.0）: text-emphasis-position:over right は横書きで上、縦書き(vertical-rl)で右に付く標準配置 */
   #viewer .boten{-webkit-text-emphasis:filled sesame;text-emphasis:filled sesame;-webkit-text-emphasis-position:over right;text-emphasis-position:over right}
   #viewer.mode-horizontal{writing-mode:horizontal-tb;overflow-y:auto;overflow-x:hidden}
-  #viewer.mode-vertical-h{writing-mode:vertical-rl;text-orientation:upright;overflow-x:auto;overflow-y:hidden}
+  #viewer.mode-vertical-h{writing-mode:vertical-rl;text-orientation:mixed;overflow-x:auto;overflow-y:hidden}
   #viewer.mode-vertical-h p{margin-bottom:0;margin-left:1em}
   #viewer.mode-vertical-h p.blank{width:.7em;height:auto;margin-left:.3em}
   #viewer.mode-vertical-v{writing-mode:horizontal-tb;overflow-y:auto;overflow-x:hidden}
   #viewer.mode-vertical-v p{
-    writing-mode:vertical-rl;text-orientation:upright;height:calc(100vh - var(--header-h) - 92px);height:calc(100dvh - var(--header-h) - 92px);
+    writing-mode:vertical-rl;text-orientation:mixed;height:calc(100vh - var(--header-h) - 92px);height:calc(100dvh - var(--header-h) - 92px);
     max-width:100%;overflow-x:auto;margin:0 auto 2em;padding:8px;
     border-bottom:1px dashed rgba(128,128,128,.25)
   }
@@ -202,7 +202,7 @@ let currentBook=null, currentLines=[], saveTimer=null, searchFrom=0, lastSearchQ
 const MAX_FILE_BYTES=50*1024*1024, MAX_TEXT_CHARS=5000000, MAX_LINES=200000, MAX_BACKUP_BOOKS=1000;
 let prefs={mode:'mode-vertical-h',fontSize:18,font:'mincho',themeIndex:0,lastBookId:null};
 const themes=['','theme-sepia','theme-dark'];
-const headingRe=/^(第[0-9０-９一二三四五六七八九十百千]+[章話節編回部]|プロローグ|エピローグ|序章|終章|幕間|番外編|【.+】|[#＃]{1,3}\s*)/;
+const headingRe=/^(第[0-9０-９一二三四五六七八九十百千]+[章話節編回部]|プロローグ|エピローグ|序章|終章|幕間|番外編|【[^】]+】$|[#＃]{1,3}\s+)/;
 
 function showToast(msg){toastEl.textContent=msg;toastEl.classList.add('show');clearTimeout(showToast._t);showToast._t=setTimeout(()=>toastEl.classList.remove('show'),2400)}
 function normalizePrefs(){const modes=['mode-vertical-h','mode-vertical-v','mode-horizontal'];if(!modes.includes(prefs.mode))prefs.mode='mode-vertical-h';prefs.fontSize=Math.min(36,Math.max(12,Number(prefs.fontSize)||18));prefs.font=prefs.font==='gothic'?'gothic':'mincho';prefs.themeIndex=[0,1,2].includes(prefs.themeIndex)?prefs.themeIndex:0;if(typeof prefs.lastBookId!=='string')prefs.lastBookId=null}
@@ -220,14 +220,17 @@ function syncHeaderHeight(){document.documentElement.style.setProperty('--header
 if(window.ResizeObserver)new ResizeObserver(syncHeaderHeight).observe(menuBar);window.addEventListener('resize',syncHeaderHeight);
 
 function normalizeBook(raw){
-  if(!raw||typeof raw!=='object'||typeof raw.id!=='string'||!raw.id||raw.id.length>200||typeof raw.text!=='string'||raw.text.length>MAX_TEXT_CHARS)return null;
-  const lines=raw.text.split('\n').length;
+if(!raw||typeof raw!=='object'||typeof raw.id!=='string'||!raw.id||raw.id.length>200||typeof raw.text!=='string'||raw.text.length>MAX_TEXT_CHARS)return null;
+const text=raw.text.replace(/\r\n?/g,'\n');
+const lines=text.split('\n').length;
+if(lines>MAX_LINES)return null;
   const clampPos=v=>typeof v==='number'&&Number.isFinite(v)?Math.min(Math.max(0,Math.floor(v)),Math.max(0,lines-1)):undefined;
-  return {id:raw.id,title:(typeof raw.title==='string'&&raw.title.trim()?raw.title.trim().slice(0,200):'無題'),text:raw.text,
+  return {id:raw.id,title:(typeof raw.title==='string'&&raw.title.trim()?raw.title.trim().slice(0,200):'無題'),text,
     updatedAt:typeof raw.updatedAt==='number'&&Number.isFinite(raw.updatedAt)?raw.updatedAt:0,
     bookmarkIndex:clampPos(raw.bookmarkIndex),positionIndex:clampPos(raw.positionIndex),
     bookmarkRatio:typeof raw.bookmarkRatio==='number'&&Number.isFinite(raw.bookmarkRatio)?Math.min(1,Math.max(0,raw.bookmarkRatio)):0,
-    positionRatio:typeof raw.positionRatio==='number'&&Number.isFinite(raw.positionRatio)?Math.min(1,Math.max(0,raw.positionRatio)):0};
+    positionRatio:typeof raw.positionRatio==='number'&&Number.isFinite(raw.positionRatio)?Math.min(1,Math.max(0,raw.positionRatio)):0,
+progressPct:typeof raw.progressPct==='number'&&Number.isFinite(raw.progressPct)?Math.min(100,Math.max(0,Math.round(raw.progressPct))):undefined};
 }
 function openDB(){return new Promise((resolve,reject)=>{
   if(!window.indexedDB)return reject(new Error('IndexedDB unavailable'));
@@ -248,21 +251,55 @@ function fallbackBooks(){
   try{raw=localStorage.getItem(FALLBACK_BOOKS_KEY)}catch(_){return[]}
   if(!raw)return[];
   try{const books=JSON.parse(raw);return Array.isArray(books)?books.map(normalizeBook).filter(Boolean):[]}
-  catch(_){try{localStorage.setItem(FALLBACK_BOOKS_KEY+'_corrupt_'+Date.now(),raw);localStorage.removeItem(FALLBACK_BOOKS_KEY)}catch(__){}return[]}
+  catch(_){
+/* 破損データの退避は最新1件・2MB以下だけに限る（無期限残留と容量圧迫の防止） */
+try{
+for(let i=localStorage.length-1;i>=0;i--){const k=localStorage.key(i);if(k&&k.startsWith(FALLBACK_BOOKS_KEY+'_corrupt_'))localStorage.removeItem(k)}
+if(raw.length<=2000000)localStorage.setItem(FALLBACK_BOOKS_KEY+'_corrupt_latest',raw);
+localStorage.removeItem(FALLBACK_BOOKS_KEY);
+}catch(__){}
+if(!fallbackBooks._corruptWarned){fallbackBooks._corruptWarned=true;setTimeout(()=>showToast('保存データの一部が壊れていたため読み込めませんでした'),0)}
+return[]
+}
 }
 function saveFallbackBooks(books){localStorage.setItem(FALLBACK_BOOKS_KEY,JSON.stringify(books.map(normalizeBook).filter(Boolean)))}
 async function useIndexedDB(){
   if(!indexedDBAvailablePromise)indexedDBAvailablePromise=(async()=>{try{const db=await openDB();db.close();return true}catch(_){return false}})();
   return indexedDBAvailablePromise;
 }
+const POSITION_STASH_KEY='my_novel_viewer_last_position';
+function stashPosition(book){
+try{localStorage.setItem(POSITION_STASH_KEY,JSON.stringify({id:book.id,positionIndex:book.positionIndex,positionRatio:book.positionRatio||0,progressPct:book.progressPct,updatedAt:book.updatedAt||Date.now()}))}catch(_){}
+}
+function applyPositionStash(books){
+let stash=null;try{stash=JSON.parse(localStorage.getItem(POSITION_STASH_KEY)||'null')}catch(_){}
+if(!stash||typeof stash.id!=='string')return books;
+const book=books.find(b=>b.id===stash.id);
+if(book&&(stash.updatedAt||0)>(book.updatedAt||0)&&typeof stash.positionIndex==='number'){
+const lines=book.text.split('\n').length;
+book.positionIndex=Math.min(Math.max(0,Math.floor(stash.positionIndex)),Math.max(0,lines-1));
+book.positionRatio=Math.min(1,Math.max(0,Number(stash.positionRatio)||0));
+if(typeof stash.progressPct==='number')book.progressPct=Math.min(100,Math.max(0,Math.round(stash.progressPct)));
+book.updatedAt=stash.updatedAt;
+/* 退避をDBへ書き戻す。しないと別作品を開いたとき1件だけの退避が上書きされ位置が消える */
+putBook(book).then(()=>{try{const cur=JSON.parse(localStorage.getItem(POSITION_STASH_KEY)||'null');if(cur?.id===book.id&&(cur.updatedAt||0)<=(stash.updatedAt||0))localStorage.removeItem(POSITION_STASH_KEY)}catch(_){}}).catch(()=>{});
+}
+return books;
+}
 async function putBook(rawBook){
   const book=normalizeBook(rawBook);if(!book)throw new Error('保存できない作品データです');
-  if(await useIndexedDB()){
-    try{await idb('readwrite',s=>s.put(book));const rest=fallbackBooks().filter(b=>b.id!==book.id);if(rest.length!==fallbackBooks().length)saveFallbackBooks(rest);return book}
-    catch(_){indexedDBAvailablePromise=Promise.resolve(false)}
-  }
-  const books=fallbackBooks(),index=books.findIndex(b=>b.id===book.id);
-  if(index>=0)books[index]=book;else books.push(book);saveFallbackBooks(books);return book;
+ if(await useIndexedDB()){
+try{await idb('readwrite',s=>s.put(book))}
+catch(_){indexedDBAvailablePromise=Promise.resolve(false);return putBookToFallback(book)}
+/* IndexedDB保存成功後のフォールバック掃除失敗でIndexedDBを無効化しない */
+try{const before=fallbackBooks(),rest=before.filter(b=>b.id!==book.id);if(rest.length!==before.length)saveFallbackBooks(rest)}catch(_){}
+return book;
+}
+return putBookToFallback(book);
+}
+function putBookToFallback(book){
+const books=fallbackBooks(),index=books.findIndex(b=>b.id===book.id);
+if(index>=0)books[index]=book;else books.push(book);saveFallbackBooks(books);return book;
 }
 async function getAllBooks(){
   const fallback=fallbackBooks();let indexed=[];
@@ -278,24 +315,46 @@ async function getAllBooks(){
   if(await useIndexedDB()&&fallback.length){
     try{for(const book of fallback){const current=merged.get(book.id);if(current)await idb('readwrite',s=>s.put(current))}localStorage.removeItem(FALLBACK_BOOKS_KEY)}catch(_){}
   }
-  return books;
+  return applyPositionStash(books);
 }
-async function getBook(id){return (await getAllBooks()).find(b=>b.id===id)}
+async function getBook(id){
+let indexed=null;
+if(await useIndexedDB()){
+try{indexed=normalizeBook(await idb('readonly',s=>s.get(id)))}
+catch(_){indexedDBAvailablePromise=Promise.resolve(false)}
+}
+const fallback=fallbackBooks().find(b=>b.id===id)||null;
+const book=!indexed?fallback:!fallback?indexed:((fallback.updatedAt||0)>=(indexed.updatedAt||0)?fallback:indexed);
+return book?applyPositionStash([book])[0]:undefined;
+}
 async function deleteBook(id){
-  if(await useIndexedDB()){try{await idb('readwrite',s=>s.delete(id))}catch(_){}}
-  saveFallbackBooks(fallbackBooks().filter(b=>b.id!==id));
-  if(prefs.lastBookId===id){prefs.lastBookId=null;savePrefs()}
+let idbError=null;
+if(await useIndexedDB()){try{await idb('readwrite',s=>s.delete(id))}catch(err){idbError=err}}
+const before=fallbackBooks(),rest=before.filter(b=>b.id!==id);
+if(rest.length!==before.length)saveFallbackBooks(rest);
+if(idbError)throw idbError;
+try{const stash=JSON.parse(localStorage.getItem(POSITION_STASH_KEY)||'null');if(stash?.id===id)localStorage.removeItem(POSITION_STASH_KEY)}catch(_){}
+if(prefs.lastBookId===id){prefs.lastBookId=null;savePrefs()}
 }
 
-function setMode(mode,save=true){
-  const idx=currentBook?getCurrentParagraphIndex():null;
-  viewer.classList.remove('mode-horizontal','mode-vertical-h','mode-vertical-v');
-  viewer.classList.add(mode); prefs.mode=mode; if(save)savePrefs();
-  if(idx!==null)requestAnimationFrame(()=>scrollToParagraph(idx,false));
-  updateProgress();
+function capturePosition(){
+if(!currentBook)return null;
+const idx=getCurrentParagraphIndex();
+return {idx,ratio:currentPositionRatio(idx)};
 }
-function changeFontSize(d){const idx=currentBook?getCurrentParagraphIndex():null;prefs.fontSize=Math.min(36,Math.max(12,prefs.fontSize+d));document.documentElement.style.setProperty('--font-size',prefs.fontSize+'px');savePrefs();if(idx!==null)requestAnimationFrame(()=>scrollToParagraph(idx,false))}
-function toggleFont(){const idx=currentBook?getCurrentParagraphIndex():null;prefs.font=prefs.font==='gothic'?'mincho':'gothic';applyPrefs();savePrefs();if(idx!==null)requestAnimationFrame(()=>scrollToParagraph(idx,false))}
+function restorePosition(cap){
+if(!cap)return;
+requestAnimationFrame(()=>{scrollToParagraph(cap.idx,false);applyPositionRatio(cap.idx,cap.ratio);updateProgress()});
+}
+function setMode(mode,save=true){
+const cap=capturePosition();
+viewer.classList.remove('mode-horizontal','mode-vertical-h','mode-vertical-v');
+viewer.classList.add(mode); prefs.mode=mode; if(save)savePrefs();
+restorePosition(cap);
+updateProgress();
+}
+function changeFontSize(d){const cap=capturePosition();prefs.fontSize=Math.min(36,Math.max(12,prefs.fontSize+d));document.documentElement.style.setProperty('--font-size',prefs.fontSize+'px');savePrefs();restorePosition(cap)}
+function toggleFont(){const cap=capturePosition();prefs.font=prefs.font==='gothic'?'mincho':'gothic';applyPrefs();savePrefs();restorePosition(cap)}
 function cycleTheme(){prefs.themeIndex=(prefs.themeIndex+1)%themes.length;applyPrefs();savePrefs()}
 function toggleMenu(){menuBar.classList.toggle('hidden');syncHeaderHeight()}
 function openModal(id){document.getElementById(id).classList.add('open')}
@@ -313,63 +372,124 @@ function escapeHtml(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;
    傍点《《強調》》は span.boten（text-emphasis）にする。傍点の中のルビ・ルビの中の傍点・
    傍点の入れ子も、対応する閉じ括弧を数えて拾う。閉じていない・空・長すぎる（200字超）ものは
    変換せず原文のまま表示し、本文が消えることはない */
-function applyRubyHtml(escaped){
-  return escaped
-    .replace(/[｜|]([^《》\n｜|、。！？!?…「」『』（）()【】〈〉\s　]{1,30})《([^《》\n]{1,30})》/g,'<ruby>$1<rt>$2</rt></ruby>')
-    .replace(/([一-龠々〆ヶ]{1,12}|[A-Za-z][A-Za-z0-9]{0,19})《([ぁ-んァ-ヶー・]{1,30})》/g,'<ruby>$1<rt>$2</rt></ruby>')
-    .replace(/《([^《》\n]{1,30})》/g,'$1');
+/* 括弧の対応を数える字句解析。エスケープ前の原文で判定し、出力時に断片をエスケープする
+（&quot;等の文字数膨張で上限判定が平文側とずれる問題の回避） */
+function markupClose(str,start){
+let depth=0;
+for(let i=start;i<str.length;i++){
+const c=str[i];if(c==='\n')return -1;
+if(c==='《')depth++;
+else if(c==='》'){depth--;if(depth===0)return i}
 }
-/* ルビ・傍点記法を外した平文（親文字だけ残す）。検索・目次・見出し判定用。
-   表示テキスト（textContent）は読みが連結されて「明日あしたは」になるため使わない */
+return -1;
+}
+function parseBoten(str,i){
+const close=markupClose(str,i);
+if(close<0||str[close-1]!=='》')return null;
+const content=str.slice(i+2,close-1);
+return {content,end:close+1,valid:content.length>0&&content.length<=200};
+}
+function parseKanaReading(str,i){
+const m=/《([ぁ-んァ-ヶー・]{1,30})》/y;m.lastIndex=i;const mm=m.exec(str);
+return mm?{reading:mm[1],end:i+mm[0].length}:null;
+}
+const RUBY_BAR_RE=/[｜|]([^《》\n｜|、。！？!?…「」『』（）()〈〉\s　]{1,30})《/y;
+const RUBY_BARE_RE=/([一-龠々〆ヶ]{1,12}|[A-Za-z][A-Za-z0-9]{0,19})《([ぁ-んァ-ヶー・]{1,30})》/y;
+/* ルビ・傍点記法を外した平文（親文字だけ残す）。検索・目次・見出し判定用 */
 function plainLineText(line){
-  let t=String(line||'');
-  for(let i=0;i<4;i++){
-    const next=t.replace(/《《([^《》\n]{1,200})》》/g,'$1');
-    if(next===t)break;t=next;
-  }
-  return t
-    .replace(/[｜|]([^《》\n｜|、。！？!?…「」『』（）()【】〈〉\s　]{1,30})《([^《》\n]{1,30})》/g,'$1')
-    .replace(/([一-龠々〆ヶ]{1,12}|[A-Za-z][A-Za-z0-9]{0,19})《([ぁ-んァ-ヶー・]{1,30})》/g,'$1')
-    .replace(/《([^《》\n]{1,30})》/g,'$1');
+const str=String(line||'');if(!str.includes('《'))return str;let out='',i=0;
+while(i<str.length){
+if(str.startsWith('《《',i)){
+const b=parseBoten(str,i);
+if(b&&b.valid){
+out+=plainLineText(b.content);i=b.end;
+const r=parseKanaReading(str,i);
+if(r&&/^[一-龠々〆ヶA-Za-z0-9]+$/.test(plainLineText(b.content)))i=r.end;
+continue;
+}
+if(b){out+=str.slice(i,b.end);i=b.end;continue}
+const gt=str.indexOf('》',i+2),nl=str.indexOf('\n',i+2);
+if(gt>=0&&(nl<0||gt<nl)){out+=str.slice(i,gt+1);i=gt+1}else{out+='《《';i+=2}
+continue;
+}
+if(str[i]==='｜'||str[i]==='|'){
+if(str.startsWith('《《',i+1)){
+const b=parseBoten(str,i+1),r=b&&b.valid?parseKanaReading(str,b.end):null;
+if(r){out+=plainLineText(b.content);i=r.end;continue}
+}
+RUBY_BAR_RE.lastIndex=i;const m=RUBY_BAR_RE.exec(str);
+if(m){
+const readStart=i+m[0].length-1,close=markupClose(str,readStart);
+if(close>readStart){
+const readingRaw=str.slice(readStart+1,close);
+if(plainLineText(readingRaw).length>=1&&plainLineText(readingRaw).length<=30){out+=m[1];i=close+1;continue}
+}
+}
+out+=str[i];i++;continue;
+}
+RUBY_BARE_RE.lastIndex=i;const bare=RUBY_BARE_RE.exec(str);
+if(bare){out+=bare[1];i+=bare[0].length;continue}
+if(str[i]==='《'){
+const close=markupClose(str,i);
+if(close>i){
+const content=str.slice(i+1,close);
+if(content.length>=1&&content.length<=30&&!/[《》]/.test(content)){out+=content;i=close+1;continue}
+}
+}
+out+=str[i];i++;
+}
+return out;
 }
 function rubyHtml(line){
-  const escaped=escapeHtml(line);
-  const placeholders=[];
-  let marker='\uE000';
-  while(escaped.includes(marker))marker+='\uE002';
-  function extractBoten(str){
-    let out='',i=0;
-    while(i<str.length){
-      const start=str.indexOf('《《',i);
-      if(start<0){out+=str.slice(i);break}
-      let depth=2,j=start+2,close=-1;
-      while(j<str.length){
-        const c=str[j];
-        if(c==='\n')break;
-        if(c==='《')depth++;
-        else if(c==='》'){depth--;if(depth===0){if(str[j-1]==='》')close=j;break}}
-        j++;
-      }
-      const content=close>=0?str.slice(start+2,close-1):'';
-      if(close<0||!content||content.length>200){
-        /* 壊れた記法は《《自体を退避して原文のまま残す。そのまま通すと
-           直後のルビ変換が内側の《強調》を剥がして原文が欠損する */
-        const ph=marker+placeholders.length+'\uE001';
-        placeholders.push('《《');
-        out+=str.slice(i,start)+ph;i=start+2;continue;
-      }
-      const inner=applyRubyHtml(extractBoten(content));
-      const ph=marker+placeholders.length+'\uE001';
-      placeholders.push('<span class="boten">'+inner+'</span>');
-      out+=str.slice(i,start)+ph;
-      i=close+1;
-    }
-    return out;
-  }
-  let html=applyRubyHtml(extractBoten(escaped));
-  for(let k=placeholders.length-1;k>=0;k--)html=html.split(marker+k+'\uE001').join(placeholders[k]);
-  return html;
+const str=String(line||'');if(!str.includes('《'))return escapeHtml(str);let out='',i=0;
+while(i<str.length){
+if(str.startsWith('《《',i)){
+const b=parseBoten(str,i);
+if(b&&b.valid){
+const inner=rubyHtml(b.content);i=b.end;
+const r=parseKanaReading(str,i);
+if(r&&/^[一-龠々〆ヶA-Za-z0-9]+$/.test(plainLineText(b.content))){
+out+='<ruby><span class="boten">'+inner+'</span><rt>'+escapeHtml(r.reading)+'</rt></ruby>';i=r.end;
+}else out+='<span class="boten">'+inner+'</span>';
+continue;
 }
+if(b){out+=escapeHtml(str.slice(i,b.end));i=b.end;continue}
+const gt=str.indexOf('》',i+2),nl=str.indexOf('\n',i+2);
+if(gt>=0&&(nl<0||gt<nl)){out+=escapeHtml(str.slice(i,gt+1));i=gt+1}else{out+='《《';i+=2}
+continue;
+}
+if(str[i]==='｜'||str[i]==='|'){
+if(str.startsWith('《《',i+1)){
+const b=parseBoten(str,i+1),r=b&&b.valid?parseKanaReading(str,b.end):null;
+if(r){out+='<ruby><span class="boten">'+rubyHtml(b.content)+'</span><rt>'+escapeHtml(r.reading)+'</rt></ruby>';i=r.end;continue}
+}
+RUBY_BAR_RE.lastIndex=i;const m=RUBY_BAR_RE.exec(str);
+if(m){
+const readStart=i+m[0].length-1,close=markupClose(str,readStart);
+if(close>readStart){
+const readingRaw=str.slice(readStart+1,close);
+if(plainLineText(readingRaw).length>=1&&plainLineText(readingRaw).length<=30){
+out+='<ruby>'+escapeHtml(m[1])+'<rt>'+rubyHtml(readingRaw)+'</rt></ruby>';i=close+1;continue;
+}
+}
+}
+out+=escapeHtml(str[i]);i++;continue;
+}
+RUBY_BARE_RE.lastIndex=i;const bare=RUBY_BARE_RE.exec(str);
+if(bare){out+='<ruby>'+escapeHtml(bare[1])+'<rt>'+escapeHtml(bare[2])+'</rt></ruby>';i+=bare[0].length;continue}
+if(str[i]==='《'){
+const close=markupClose(str,i);
+if(close>i){
+const content=str.slice(i+1,close);
+if(content.length>=1&&content.length<=30&&!/[《》]/.test(content)){out+=escapeHtml(content);i=close+1;continue}
+}
+}
+out+=escapeHtml(str[i]);i++;
+}
+return out;
+}
+/* 旧名互換（内部では rubyHtml を使う） */
+function applyRubyHtml(str){return rubyHtml(str)}
 function renderBook(rawBook){
   clearTimeout(saveTimer);
   if(currentBook&&currentBook.id!==rawBook?.id)persistPosition().catch(()=>{});
@@ -402,38 +522,85 @@ function scrollToParagraph(idx,smooth=true){
   target.scrollIntoView({behavior:smooth?'smooth':'auto',block:'start',inline:vertical?'end':'nearest'});
   if(smooth){target.classList.add('flash');setTimeout(()=>target.classList.remove('flash'),1300)}
 }
+function rtlScrollIsNegative(){
+if(rtlScrollIsNegative._v!==undefined)return rtlScrollIsNegative._v;
+let negative=true;
+try{
+const outer=document.createElement('div');
+outer.style.cssText='position:absolute;top:-9999px;width:100px;height:100px;overflow:scroll;direction:rtl';
+const inner=document.createElement('div');inner.style.cssText='width:200px;height:100px';
+outer.appendChild(inner);document.body.appendChild(outer);
+negative=outer.scrollLeft===0;
+outer.remove();
+}catch(_){}
+rtlScrollIsNegative._v=negative;return negative;
+}
+function horizontalScrollDist(el){
+const max=el.scrollWidth-el.clientWidth;if(max<=0)return 0;
+const dist=rtlScrollIsNegative()?-el.scrollLeft:max-el.scrollLeft;
+return Math.min(max,Math.max(0,dist));
+}
 function applyPositionRatio(idx,ratio){
-  const target=viewer.querySelector(`p[data-index="${idx}"]`);if(!target||!ratio)return;
-  if(viewer.classList.contains('mode-vertical-h'))viewer.scrollLeft-=Math.max(0,target.offsetWidth-viewer.clientWidth)*ratio;
-  else viewer.scrollTop+=Math.max(0,target.offsetHeight-viewer.clientHeight)*ratio;
+const target=viewer.querySelector(`p[data-index="${idx}"]`);if(!target||!ratio)return;
+if(viewer.classList.contains('mode-vertical-h'))viewer.scrollLeft-=Math.max(0,target.offsetWidth-viewer.clientWidth)*ratio;
+else if(viewer.classList.contains('mode-vertical-v')){
+const max=target.scrollWidth-target.clientWidth;
+if(max>0)target.scrollLeft=rtlScrollIsNegative()?-max*ratio:max*(1-ratio);
+}
+else viewer.scrollTop+=Math.max(0,target.offsetHeight-(viewer.clientHeight-menuBar.offsetHeight))*ratio;
 }
 function currentPositionRatio(idx){
-  const target=viewer.querySelector(`p[data-index="${idx}"]`);if(!target)return 0;const r=target.getBoundingClientRect(),v=viewer.getBoundingClientRect();
-  if(viewer.classList.contains('mode-vertical-h')){const span=Math.max(1,r.width-v.width);return Math.min(1,Math.max(0,(r.right-v.right)/span))}
-  const span=Math.max(1,r.height-v.height);return Math.min(1,Math.max(0,(v.top-r.top)/span));
+const target=viewer.querySelector(`p[data-index="${idx}"]`);if(!target)return 0;const r=target.getBoundingClientRect(),v=viewer.getBoundingClientRect();
+if(viewer.classList.contains('mode-vertical-h')){
+if(r.width<=v.width)return 0;
+return Math.min(1,Math.max(0,(r.right-v.right)/(r.width-v.width)));
+}
+if(viewer.classList.contains('mode-vertical-v')){
+const max=target.scrollWidth-target.clientWidth;
+return max>0?Math.min(1,Math.max(0,horizontalScrollDist(target)/max)):0;
+}
+const visibleH=v.height-menuBar.offsetHeight;
+if(r.height<=visibleH)return 0;
+return Math.min(1,Math.max(0,((v.top+menuBar.offsetHeight)-r.top)/(r.height-visibleH)));
 }
 function getCurrentParagraphIndex(){
   const ps=viewer.querySelectorAll('p'); if(!ps.length)return 0;
-  const rect=viewer.getBoundingClientRect(); let lo=0,hi=ps.length-1,ans=0;
+  const rect=viewer.getBoundingClientRect(); let lo=0,hi=ps.length-1,ans=viewer.classList.contains('mode-vertical-h')?ps.length-1:0;
   if(viewer.classList.contains('mode-vertical-h')){
     // 画面右端にかかっている段落を現在位置にする（長い段落でも次へ飛ばない）
+    const contentRight=rect.right-(parseFloat(getComputedStyle(viewer).paddingRight)||0);
     while(lo<=hi){const mid=(lo+hi)>>1,r=ps[mid].getBoundingClientRect();
-      if(r.right<=rect.right+4){ans=mid;hi=mid-1}else lo=mid+1}
-    if(ans>0){const prev=ps[ans-1].getBoundingClientRect();if(prev.left<rect.right&&prev.right>rect.left)ans--}
+      if(r.right<=contentRight+4){ans=mid;hi=mid-1}else lo=mid+1}
+    if(ans>0){const prev=ps[ans-1].getBoundingClientRect();if(prev.left<contentRight-4&&prev.right>rect.left)ans--}
   }else{
     while(lo<=hi){const mid=(lo+hi)>>1,r=ps[mid].getBoundingClientRect();
       if(r.top<=rect.top+menuBar.offsetHeight+14){ans=mid;lo=mid+1}else hi=mid-1}
   }
   return ans;
 }
+function computeProgressPct(){
+let pct=0;
+if(viewer.classList.contains('mode-vertical-h')){
+const max=viewer.scrollWidth-viewer.clientWidth;
+if(max>0)pct=Math.round(horizontalScrollDist(viewer)/max*100);
+}else{
+const max=viewer.scrollHeight-viewer.clientHeight;
+if(max>0)pct=Math.round(Math.min(max,Math.max(0,viewer.scrollTop))/max*100);
+}
+return Math.min(100,Math.max(0,pct));
+}
 async function persistPosition(){
-  if(!currentBook)return;
-  const idx=getCurrentParagraphIndex(),ratio=currentPositionRatio(idx);
-  if(currentBook.positionIndex!==idx||Math.abs((currentBook.positionRatio||0)-ratio)>.01){currentBook.positionIndex=idx;currentBook.positionRatio=ratio;currentBook.updatedAt=Date.now();await putBook(currentBook)}
+if(!currentBook)return;
+const idx=getCurrentParagraphIndex(),ratio=currentPositionRatio(idx),pct=computeProgressPct();
+if(currentBook.positionIndex!==idx||Math.abs((currentBook.positionRatio||0)-ratio)>.01||currentBook.progressPct!==pct){
+currentBook.positionIndex=idx;currentBook.positionRatio=ratio;currentBook.progressPct=pct;currentBook.updatedAt=Date.now();
+stashPosition(currentBook);
+await putBook(currentBook);
+}
 }
 async function saveBookmarkHere(){
   if(!currentBook)return showToast('作品が開かれていません');
-  const idx=getCurrentParagraphIndex(); currentBook.bookmarkIndex=idx; currentBook.positionIndex=idx;currentBook.positionRatio=currentPositionRatio(idx);currentBook.bookmarkRatio=currentBook.positionRatio;
+  const idx=getCurrentParagraphIndex(); currentBook.bookmarkIndex=idx; currentBook.positionIndex=idx;currentBook.positionRatio=currentPositionRatio(idx);currentBook.bookmarkRatio=currentBook.positionRatio;currentBook.progressPct=computeProgressPct();currentBook.updatedAt=Date.now();stashPosition(currentBook);
   try{await putBook(currentBook)}catch(_){return showToast('しおりを保存できませんでした')}
   viewer.querySelectorAll('p.bookmark-pinned').forEach(p=>p.classList.remove('bookmark-pinned'));
   const t=viewer.querySelector(`p[data-index="${idx}"]`); if(t)t.classList.add('bookmark-pinned');
@@ -443,21 +610,11 @@ function jumpToBookmark(){
   if(!currentBook||typeof currentBook.bookmarkIndex!=='number')return showToast('保存されたしおりがありません');
   scrollToParagraph(currentBook.bookmarkIndex,false);applyPositionRatio(currentBook.bookmarkIndex,currentBook.bookmarkRatio||0);const t=viewer.querySelector(`p[data-index="${currentBook.bookmarkIndex}"]`);if(t){t.classList.add('flash');setTimeout(()=>t.classList.remove('flash'),1300)}
 }
-function updateProgress(){
-  let pct=0;
-  if(viewer.classList.contains('mode-vertical-h')){
-    const max=viewer.scrollWidth-viewer.clientWidth;
-    if(max>0){const dist=viewer.scrollLeft<=0?-viewer.scrollLeft:max-viewer.scrollLeft;pct=Math.round(dist/max*100)}
-  }else{
-    const max=viewer.scrollHeight-viewer.clientHeight;
-    if(max>0)pct=Math.round(viewer.scrollTop/max*100);
-  }
-  progressBadge.textContent=Math.min(100,Math.max(0,pct))+'%';
-}
+function updateProgress(){progressBadge.textContent=computeProgressPct()+'%'}
 viewer.addEventListener('scroll',()=>{
   updateProgress();
   clearTimeout(saveTimer); saveTimer=setTimeout(()=>persistPosition().catch(()=>{}),900);
-},{passive:true});
+},{passive:true,capture:true});
 window.addEventListener('pagehide',()=>{persistPosition().catch(()=>{})});
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')persistPosition().catch(()=>{})});
 window.__persistPosition=()=>persistPosition().catch(()=>{});
@@ -479,7 +636,7 @@ async function showHome(){
   }
   books.forEach(b=>{
     const lines=(b.text||'').split('\n').length;
-    const pct=lines>1?(typeof b.positionIndex==='number'?Math.min(100,Math.max(0,Math.round(b.positionIndex/(lines-1)*100))):0):Math.round((b.positionRatio||0)*100);
+    const pct=typeof b.progressPct==='number'?b.progressPct:(lines>1?(typeof b.positionIndex==='number'?Math.min(100,Math.max(0,Math.round(b.positionIndex/(lines-1)*100))):0):Math.round((b.positionRatio||0)*100));
     const button=document.createElement('button'); button.className='home-book';
     const title=document.createElement('span'); title.className='home-book-title';
     title.textContent=(b.id===prefs.lastBookId?'▶ ':'')+(b.title||'無題');
@@ -501,7 +658,7 @@ async function openBookshelfModal(){
     const row=document.createElement('div');row.className='list-item';
     const title=document.createElement('span');title.className='list-item-title';
     const lines=(b.text||'').split('\n').length;
-    const pct=lines>1?(typeof b.positionIndex==='number'?Math.min(100,Math.max(0,Math.round(b.positionIndex/(lines-1)*100))):0):Math.round((b.positionRatio||0)*100);
+    const pct=typeof b.progressPct==='number'?b.progressPct:(lines>1?(typeof b.positionIndex==='number'?Math.min(100,Math.max(0,Math.round(b.positionIndex/(lines-1)*100))):0):Math.round((b.positionRatio||0)*100));
     title.innerHTML='';
     title.append(document.createTextNode(b.title||'無題'));
     const meta=document.createElement('span');meta.className='list-item-meta';
@@ -509,7 +666,7 @@ async function openBookshelfModal(){
     title.appendChild(meta);
     title.tabIndex=0;title.setAttribute('role','button');title.onclick=()=>{renderBook(b);closeModal('bookshelf-modal')};title.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();title.onclick()}};
     const del=document.createElement('button');del.className='del-btn';del.textContent='削除';
-    del.onclick=async e=>{e.stopPropagation();if(confirm(`「${b.title}」を本棚から削除しますか？`)){try{await deleteBook(b.id);if(currentBook?.id===b.id){currentBook=null;closeModal('bookshelf-modal');await showHome()}else openBookshelfModal()}catch(_){showToast('削除できませんでした')}}};
+    del.onclick=async e=>{e.stopPropagation();if(confirm(`「${b.title}」を本棚から削除しますか？`)){try{if(currentBook?.id===b.id)clearTimeout(saveTimer);await deleteBook(b.id);if(currentBook?.id===b.id){currentBook=null;closeModal('bookshelf-modal');await showHome()}else{openBookshelfModal();if(!homeScreen.hidden)await showHome()}}catch(_){showToast('削除できませんでした')}}};
     row.append(title,del);listEl.appendChild(row);
   });
   openModal('bookshelf-modal');
@@ -524,29 +681,67 @@ async function pasteFromClipboard(){
     document.getElementById('paste-text').value=text;showToast('貼り付けました');
   }catch(_){showToast('自動貼付できませんでした。長押しで貼り付けてください')}
 }
-async function bookIdFor(text,title){
-  try{
-    const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text));
-    return 'book_'+[...new Uint8Array(hash)].map(x=>x.toString(16).padStart(2,'0')).join('').slice(0,32);
-  }catch(_){let h1=0xdeadbeef,h2=0x41c6ce57;for(let i=0;i<text.length;i++){const c=text.charCodeAt(i);h1=Math.imul(h1^c,2654435761);h2=Math.imul(h2^c,1597334677)}return 'book_'+(h2>>>0).toString(16).padStart(8,'0')+(h1>>>0).toString(16).padStart(8,'0')}
+/* crypto.subtle が使えない file:// でも同一IDになるよう、純JS SHA-256をフォールバックにする */
+function sha256Hex(bytes){
+const K=[0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2];
+let h0=0x6a09e667,h1=0xbb67ae85,h2=0x3c6ef372,h3=0xa54ff53a,h4=0x510e527f,h5=0x9b05688c,h6=0x1f83d9ab,h7=0x5be0cd19;
+const bitLen=bytes.length*8;
+const padded=new Uint8Array(((bytes.length+9+63)>>6)<<6);
+padded.set(bytes);padded[bytes.length]=0x80;
+const view=new DataView(padded.buffer);
+view.setUint32(padded.length-4,bitLen>>>0);
+view.setUint32(padded.length-8,Math.floor(bitLen/4294967296));
+const w=new Uint32Array(64),rotr=(x,n)=>(x>>>n)|(x<<(32-n));
+for(let block=0;block<padded.length;block+=64){
+for(let t=0;t<16;t++)w[t]=view.getUint32(block+t*4);
+for(let t=16;t<64;t++){
+const s0=rotr(w[t-15],7)^rotr(w[t-15],18)^(w[t-15]>>>3);
+const s1=rotr(w[t-2],17)^rotr(w[t-2],19)^(w[t-2]>>>10);
+w[t]=(w[t-16]+s0+w[t-7]+s1)>>>0;
 }
-async function saveAndOpen(title,text){
-  text=(text||'').replace(/^\uFEFF/,'').replace(/\r\n?/g,'\n').trim();
-  if(!text)throw new Error('本文が空です');
-  if(text.length>MAX_TEXT_CHARS)throw new Error('本文が大きすぎます（上限500万字）');
-  if(text.split('\n').length>MAX_LINES)throw new Error('行数が多すぎます（上限20万行）');
-  const id=await bookIdFor(text,title), old=await getBook(id).catch(()=>null);
-  const book={id,title:(title||'無題').slice(0,200),text,updatedAt:Date.now(),
-    bookmarkIndex:old?.bookmarkIndex,bookmarkRatio:old?.bookmarkRatio||0,positionIndex:old?.positionIndex,positionRatio:old?.positionRatio||0};
-  let saved=true;try{await putBook(book)}catch(_){saved=false}
-  renderBook(book);
-  if(navigator.storage?.persist)navigator.storage.persist().catch(()=>{});
-  return {book,saved};
+let a=h0,b=h1,c=h2,d=h3,e=h4,f=h5,g=h6,h=h7;
+for(let t=0;t<64;t++){
+const S1=rotr(e,6)^rotr(e,11)^rotr(e,25),ch=(e&f)^(~e&g);
+const temp1=(h+S1+ch+K[t]+w[t])>>>0;
+const S0=rotr(a,2)^rotr(a,13)^rotr(a,22),maj=(a&b)^(a&c)^(b&c);
+const temp2=(S0+maj)>>>0;
+h=g;g=f;f=e;e=(d+temp1)>>>0;d=c;c=b;b=a;a=(temp1+temp2)>>>0;
+}
+h0=(h0+a)>>>0;h1=(h1+b)>>>0;h2=(h2+c)>>>0;h3=(h3+d)>>>0;
+h4=(h4+e)>>>0;h5=(h5+f)>>>0;h6=(h6+g)>>>0;h7=(h7+h)>>>0;
+}
+return [h0,h1,h2,h3,h4,h5,h6,h7].map(x=>x.toString(16).padStart(8,'0')).join('');
+}
+async function bookIdFor(text,title){
+const bytes=new TextEncoder().encode(text);
+try{
+const hash=await crypto.subtle.digest('SHA-256',bytes);
+return 'book_'+[...new Uint8Array(hash)].map(x=>x.toString(16).padStart(2,'0')).join('').slice(0,32);
+}catch(_){return 'book_'+sha256Hex(bytes).slice(0,32)}
+}
+async function saveAndOpen(title,text,options={}){
+text=(text||'').replace(/^\uFEFF/,'').replace(/\r\n?/g,'\n').trim();
+if(!text)throw new Error('本文が空です');
+if(text.length>MAX_TEXT_CHARS)throw new Error('本文が大きすぎます（上限500万字）');
+if(text.split('\n').length>MAX_LINES)throw new Error('行数が多すぎます（上限20万行）');
+const id=await bookIdFor(text,title);
+let old=await getBook(id).catch(()=>null);
+if(!old){
+/* 旧フォールバックID（環境差）で保存済みの同一本文があれば、そのIDと位置を引き継いで重複を防ぐ */
+const all=await getAllBooks().catch(()=>[]);
+old=all.find(b=>b.text===text)||null;
+}
+const book={id:old?.id||id,title:(title||'無題').slice(0,200),text,updatedAt:Date.now(),
+bookmarkIndex:old?.bookmarkIndex,bookmarkRatio:old?.bookmarkRatio||0,positionIndex:old?.positionIndex,positionRatio:old?.positionRatio||0,progressPct:old?.progressPct};
+let saved=true;try{await putBook(book)}catch(_){saved=false}
+if(options.open!==false)renderBook(book);
+if(navigator.storage?.persist)navigator.storage.persist().catch(()=>{});
+return {book,saved};
 }
 async function savePastedNovel(){
   const raw=document.getElementById('paste-text').value.trim();
   if(!raw)return showToast('本文を入力してください');
-  const title=document.getElementById('paste-title').value.trim()||raw.split(/\r?\n/)[0].slice(0,40)||'無題';
+  const title=document.getElementById('paste-title').value.trim()||plainLineText(raw.split(/\r?\n/).find(l=>l.trim())||'').trim().slice(0,40)||'無題';
   try{const result=await saveAndOpen(title,raw);document.getElementById('paste-title').value='';document.getElementById('paste-text').value='';closeModal('paste-modal');showToast(result.saved?'本棚に保存しました':'保存できませんでしたが本文を開きました')}catch(err){showToast('開けませんでした：'+(err?.message||err))}
 }
 function openTocModal(){
@@ -556,8 +751,10 @@ function openTocModal(){
   viewer.querySelectorAll('p').forEach((p,idx)=>{const t=plainLineText(currentLines[idx]||'').trim();if(t&&headingRe.test(t))items.push({idx,text:t.slice(0,50)})});
   if(!items.length)listEl.innerHTML='<div style="padding:12px;opacity:.7">見出しが見つかりませんでした</div>';
   items.forEach(item=>{
-    const row=document.createElement('div');row.className='list-item';row.textContent=item.text;
-    row.onclick=()=>{scrollToParagraph(item.idx,true);closeModal('toc-modal')};
+ const row=document.createElement('div');row.className='list-item';row.textContent=item.text;
+row.tabIndex=0;row.setAttribute('role','button');
+row.onclick=()=>{scrollToParagraph(item.idx,true);closeModal('toc-modal')};
+row.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();row.onclick()}};
     listEl.appendChild(row);
   });
   openModal('toc-modal');
@@ -572,35 +769,62 @@ function countOccurrences(text,q){
   while((at=text.indexOf(q,at))>=0){count++;at+=q.length}
   return count;
 }
+function searchHitVisible(){
+const ps=viewer.querySelectorAll('p');const target=ps[searchHitPara];if(!target)return false;
+const r=target.getBoundingClientRect(),v=viewer.getBoundingClientRect();
+return r.bottom>v.top&&r.top<v.bottom&&r.right>v.left&&r.left<v.right;
+}
 function runSearch(){
-  if(!currentBook)return;
-  const q=document.getElementById('search-query').value;if(!q)return showToast('検索する言葉を入れてください');
-  if(q!==lastSearchQuery){searchFrom=0;searchHitPara=-1;searchHitCount=0;lastSearchQuery=q}
-  const ps=[...viewer.querySelectorAll('p')];
-  for(let n=0;n<ps.length;n++){
-    const i=(searchFrom+n)%ps.length;
-    /* 原文（記法込み）・平文（親文字のみ）・表示（読み連結）のどれかで当てる。
-       同一段落に複数ある場合は、拾った個数を覚えて次回に続きを拾う */
-    const occ=Math.max(
-      countOccurrences(currentLines[i]||'',q),
-      countOccurrences(plainLineText(currentLines[i]||''),q),
-      countOccurrences(ps[i].textContent,q));
-    const already=(i===searchHitPara)?searchHitCount:0;
-    if(occ>already){
-      if(i===searchHitPara)searchHitCount++;else{searchHitPara=i;searchHitCount=1}
-      searchFrom=i;closeModal('search-modal');scrollToParagraph(i,true);
-      showToast(`「${q}」が見つかりました`);return;
-    }
-  }
-  searchFrom=0;searchHitPara=-1;searchHitCount=0;
-  showToast(`「${q}」は見つかりませんでした`);
+if(!currentBook)return;
+const q=document.getElementById('search-query').value;if(!q)return showToast('検索する言葉を入れてください');
+if(q!==lastSearchQuery){searchFrom=0;searchHitPara=-1;searchHitCount=0;lastSearchQuery=q}
+else if(searchHitPara>=0&&!searchHitVisible()){
+/* 手動スクロール等でヒット段落が可視領域から完全に外れたら現在位置から探し直す。
+   末尾付近では画面先頭行がヒット段落より手前になるため、現在段落との比較では無限ループする */
+searchFrom=getCurrentParagraphIndex();searchHitPara=-1;searchHitCount=0;
+}
+const ps=[...viewer.querySelectorAll('p')];
+const attempt=()=>{
+for(let n=0;n<ps.length;n++){
+const i=(searchFrom+n)%ps.length;
+/* 原文（記法込み）・平文（親文字のみ）・表示（読み連結）のどれかで当てる */
+const occ=Math.max(
+countOccurrences(currentLines[i]||'',q),
+countOccurrences(plainLineText(currentLines[i]||''),q),
+countOccurrences(ps[i].textContent,q));
+const already=(i===searchHitPara)?searchHitCount:0;
+if(occ>already){
+const occIndex=already;
+if(i===searchHitPara)searchHitCount++;else{searchHitPara=i;searchHitCount=1}
+searchFrom=i;closeModal('search-modal');
+/* 長い段落の後半ヒットでも見えるよう出現位置の割合まで寄せる。
+   スムーススクロール中に相対加算すると衝突するため、寄せる場合は即時移動にする */
+const plain=plainLineText(currentLines[i]||'');
+let at=-1;for(let k=0;k<=occIndex;k++)at=plain.indexOf(q,at+1);
+if(at>0&&plain.length>0){scrollToParagraph(i,false);applyPositionRatio(i,Math.min(1,at/plain.length));ps[i].classList.add('flash');setTimeout(()=>ps[i].classList.remove('flash'),1300)}
+else scrollToParagraph(i,true);
+return true;
+}
+}
+return false;
+};
+if(attempt()){showToast(`「${q}」が見つかりました`);return}
+if(searchHitPara>=0){
+searchFrom=0;searchHitPara=-1;searchHitCount=0;
+if(attempt()){showToast(`末尾まで検索しました。先頭の「${q}」に戻ります`);return}
+}
+searchFrom=0;searchHitPara=-1;searchHitCount=0;
+showToast(`「${q}」は見つかりませんでした`);
 }
 document.getElementById('search-query').addEventListener('keydown',e=>{if(e.key==='Enter')runSearch()});
 
 async function exportBackup(){
   try{
-    const books=await getAllBooks();
-    const json=JSON.stringify({app:'my-novel-viewer',version:1,exportedAt:new Date().toISOString(),books},null,2);
+ const books=await getAllBooks();
+const totalChars=books.reduce((sum,b)=>sum+(b.text||'').length,0);
+if(totalChars>20000000)throw new Error('本文の合計が2,000万字を超えています。作品数を減らしてから保存してください');
+const json=JSON.stringify({app:'my-novel-viewer',version:1,exportedAt:new Date().toISOString(),books},null,2);
+if(new TextEncoder().encode(json).length>MAX_FILE_BYTES)throw new Error('バックアップが50MBを超えています。作品数を減らしてから保存してください');
     const now=new Date(),fileName='未発表原稿小説読書ビューワー_バックアップ_'+now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0')+'-'+String(now.getDate()).padStart(2,'0')+'.json';
     if(window.AndroidBridge?.saveTextFile){window.AndroidBridge.saveTextFile(fileName,json);return}
     const blob=new Blob([json],{type:'application/json'});
@@ -613,7 +837,7 @@ async function exportBackup(){
     }
     const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=fileName;a.click();
     setTimeout(()=>URL.revokeObjectURL(a.href),10000);
-  }catch(err){if(err?.name!=='AbortError')showToast('バックアップを保存できませんでした')}
+  }catch(err){if(err?.name!=='AbortError')showToast('バックアップを保存できませんでした：'+(err?.message||err))}
 }
 async function handleBackupFile(file){
   if(!file)return;
@@ -629,47 +853,93 @@ async function handleBackupFile(file){
     const existing=new Set((await getAllBooks()).map(b=>b.id));
     const overwrite=normalized.filter(b=>existing.has(b.id)).length;
     if(!confirm(`${normalized.length}冊を復元します。${overwrite?`うち${overwrite}冊は既存作品を上書きします。`:''}よろしいですか？`))return;
+    try{localStorage.removeItem(POSITION_STASH_KEY)}catch(_){}
     for(const b of normalized)await putBook(b);
-    if(currentBook&&normalized.some(b=>b.id===currentBook.id)){currentBook=normalized.find(b=>b.id===currentBook.id);renderBook(currentBook)}
-    showToast(`${normalized.length}冊を復元しました`); openBookshelfModal();
+ if(currentBook&&normalized.some(b=>b.id===currentBook.id)){currentBook=normalized.find(b=>b.id===currentBook.id);renderBook(currentBook)}
+else if(!homeScreen.hidden)await showHome();
+showToast(`${normalized.length}冊を復元しました`); openBookshelfModal();
   }catch(err){showToast('復元できませんでした：'+(err?.message||err))}
   finally{document.getElementById('backup-input').value=''}
 }
 document.getElementById('backup-input').addEventListener('change',e=>handleBackupFile(e.target.files?.[0]));
 
 function decodeTextBuffer(buf){
-  const bytes=new Uint8Array(buf);
-  if(bytes[0]===0xEF&&bytes[1]===0xBB&&bytes[2]===0xBF)return new TextDecoder('utf-8').decode(bytes.subarray(3));
-  if(bytes[0]===0xFF&&bytes[1]===0xFE)return new TextDecoder('utf-16le').decode(bytes.subarray(2));
-  if(bytes[0]===0xFE&&bytes[1]===0xFF)return new TextDecoder('utf-16be').decode(bytes.subarray(2));
-  for(const enc of ['utf-8','shift_jis','euc-jp']){
-    try{return new TextDecoder(enc,{fatal:true}).decode(buf)}catch(_){}
-  }
-  return new TextDecoder('shift_jis').decode(buf);
+const bytes=new Uint8Array(buf);
+if(bytes[0]===0xEF&&bytes[1]===0xBB&&bytes[2]===0xBF)return new TextDecoder('utf-8').decode(bytes.subarray(3));
+if(bytes[0]===0xFF&&bytes[1]===0xFE)return new TextDecoder('utf-16le').decode(bytes.subarray(2));
+if(bytes[0]===0xFE&&bytes[1]===0xFF)return new TextDecoder('utf-16be').decode(bytes.subarray(2));
+try{return new TextDecoder('utf-8',{fatal:true}).decode(buf)}catch(_){}
+/* EUC-JPはShift_JISとして半角カナ列に誤デコードされ得るため、両方試してスコアで選ぶ */
+const score=text=>{
+let penalty=0;
+for(const ch of text){
+const code=ch.codePointAt(0);
+if(code>=0xFF61&&code<=0xFF9F)penalty+=4;
+else if(code===0xFFFD)penalty+=10;
+else if(code<0x20&&code!==0x0A&&code!==0x0D&&code!==0x09)penalty+=5;
+else if(code>=0xE000&&code<=0xF8FF)penalty+=3;
+}
+return penalty;
+};
+const candidates=[];
+for(const enc of ['shift_jis','euc-jp']){
+try{const text=new TextDecoder(enc,{fatal:true}).decode(buf);candidates.push({text,score:score(text)})}catch(_){}
+}
+if(candidates.length){
+candidates.sort((a,b)=>a.score-b.score);
+return candidates[0].text;
+}
+return new TextDecoder('shift_jis').decode(buf);
 }
 function workbookToText(wb){
-  if(!wb?.SheetNames?.length)throw new Error('シートがありません');if(wb.SheetNames.length>500)throw new Error('シート数が多すぎます');
-  const blocks=[];let cells=0;
-  for(const name of wb.SheetNames){
-    const sheet=wb.Sheets[name];if(wb.Workbook?.Sheets?.find(x=>x.name===name)?.Hidden)continue;
-    const rows=XLSX.utils.sheet_to_json(sheet,{header:1,raw:false,defval:''});cells+=rows.reduce((n,r)=>n+r.length,0);if(cells>2000000)throw new Error('セル数が多すぎます');
-    const lines=rows.map(r=>r.map(c=>String(c??'')).filter(c=>c.trim()!=='').join('　'));
-    while(lines.length&&lines[lines.length-1].trim()==='')lines.pop();
-    if(!lines.some(l=>l.trim()!==''))continue;
-    const body=[];let blank=false;
-    for(const line of lines){
-      if(line.trim()===''){if(!blank)body.push('');blank=true}
-      else{body.push(line);blank=false}
-    }
-    blocks.push({name,body});
-  }
-  /* 見出しは非表示・空シートを除いた実シート数で判定する */
-  const out=[];
-  for(const block of blocks){
-    if(blocks.length>1)out.push(`【${block.name}】`);
-    out.push(...block.body,'');
-  }
-  return out.join('\n');
+if(!wb?.SheetNames?.length)throw new Error('シートがありません');if(wb.SheetNames.length>500)throw new Error('シート数が多すぎます');
+const blocks=[];let cells=0;
+for(const name of wb.SheetNames){
+const sheet=wb.Sheets[name];if(wb.Workbook?.Sheets?.find(x=>x.name===name)?.Hidden)continue;
+/* 書式だけ付いた空行・空列でセル数上限に引っかからないよう、値のある実セル範囲に絞る */
+let maxRow=-1,maxCol=-1;
+for(const key of Object.keys(sheet)){
+if(key[0]==='!')continue;
+const cell=sheet[key];
+if(!cell||cell.v===undefined||cell.v===null||cell.v==='')continue;
+let addr=null;
+try{addr=XLSX.utils.decode_cell?XLSX.utils.decode_cell(key):null}catch(_){}
+if(!addr){const m=key.match(/^([A-Z]+)([0-9]+)$/);if(!m)continue;
+let col=0;for(const ch of m[1])col=col*26+(ch.charCodeAt(0)-64);
+addr={r:Number(m[2])-1,c:col-1};}
+if(addr.r>maxRow)maxRow=addr.r;
+if(addr.c>maxCol)maxCol=addr.c;
+}
+let rows;
+if(maxRow>=0){
+cells+=(maxRow+1)*(maxCol+1);if(cells>2000000)throw new Error('セル数が多すぎます');
+rows=XLSX.utils.sheet_to_json(sheet,{header:1,raw:false,defval:'',range:{s:{r:0,c:0},e:{r:maxRow,c:maxCol}}});
+}else{
+/* 値のあるセルが1つもないシート（書式だけの空シート）は展開しない */
+continue;
+}
+const hiddenRows=sheet['!rows']||[],hiddenCols=sheet['!cols']||[];
+const lines=[];
+rows.forEach((r,rowIdx)=>{
+if(hiddenRows[rowIdx]?.hidden)return;
+lines.push(r.filter((c,colIdx)=>!hiddenCols[colIdx]?.hidden).map(c=>String(c??'')).filter(c=>c.trim()!=='').join('　'));
+});
+while(lines.length&&lines[lines.length-1].trim()==='')lines.pop();
+if(!lines.some(l=>l.trim()!==''))continue;
+const body=[];let blank=false;
+for(const line of lines){
+if(line.trim()===''){if(!blank)body.push('');blank=true}
+else{body.push(line);blank=false}
+}
+blocks.push({name,body});
+}
+/* 見出しは非表示・空シートを除いた実シート数で判定する */
+const out=[];
+for(const block of blocks){
+if(blocks.length>1)out.push(`【${block.name}】`);
+out.push(...block.body,'');
+}
+return out.join('\n');
 }
 let pdfjsLibPromise=null;
 async function loadPdfJs(){
@@ -681,7 +951,7 @@ async function loadPdfJs(){
 }
 async function handleBookFile(file){
   if(!file)return;
-  const generation=++fileLoadGeneration;fileLoading=true;
+  const generation=++fileLoadGeneration,opGeneration=operationGeneration;fileLoading=true;
   const match=file.name.match(/\.([^.]+)$/),ext=match?match[1].toLowerCase():'';
   let text='';
   showToast('読み込んでいます…');
@@ -695,50 +965,70 @@ async function handleBookFile(file){
       if(!window.XLSX)throw new Error('CSV解析ライブラリを読み込めませんでした');
       const wb=XLSX.read(decodeTextBuffer(await file.arrayBuffer()),{type:'string',raw:true});
       const sheet=wb.Sheets[wb.SheetNames[0]];
-      const rows=XLSX.utils.sheet_to_json(sheet,{header:1,raw:true,defval:''});
-      text=rows.map(r=>r.map(c=>String(c??'')).filter(c=>c.trim()!=='').join('　')).join('\n');
+ const rows=XLSX.utils.sheet_to_json(sheet,{header:1,raw:true,defval:''});
+if(rows.reduce((n,r)=>n+r.length,0)>2000000)throw new Error('セル数が多すぎます');
+text=rows.map(r=>r.map(c=>String(c??'')).filter(c=>c.trim()!=='').join('　')).join('\n');
     }else if(ext==='docx'){
       if(!window.mammoth)throw new Error('Word解析ライブラリを読み込めませんでした');
       text=(await mammoth.extractRawText({arrayBuffer:await file.arrayBuffer()})).value;
     }else if(ext==='pdf'){
       const pdfjsLib=await loadPdfJs().catch(()=>{throw new Error('PDF解析ライブラリを読み込めませんでした')});
-      const loadingTask=pdfjsLib.getDocument({data:await file.arrayBuffer(),isEvalSupported:false,enableScripting:false});
-      const pdf=await loadingTask.promise,pages=[];
-      try{
-        if(pdf.numPages>2000)throw new Error('PDFのページ数が多すぎます');
-        for(let i=1;i<=pdf.numPages;i++){
-          if(generation!==fileLoadGeneration)return;
-          if(i%20===0)showToast(`PDFを読み込んでいます… ${i}/${pdf.numPages}`);
-          const content=await (await pdf.getPage(i)).getTextContent();let page='';
-          for(const item of content.items){
-            if(page&&/[A-Za-z0-9]$/.test(page)&&/^[A-Za-z0-9]/.test(item.str))page+=' ';
-            page+=item.str;if(item.hasEOL)page+='\n';
-          }
-          pages.push(page);
-        }
-      }finally{await loadingTask.destroy().catch(()=>{})}
+ const loadingTask=pdfjsLib.getDocument({data:await file.arrayBuffer(),isEvalSupported:false,enableScripting:false});
+const pages=[];let totalChars=0;
+try{
+const pdf=await loadingTask.promise;
+if(pdf.numPages>2000)throw new Error('PDFのページ数が多すぎます');
+for(let i=1;i<=pdf.numPages;i++){
+if(generation!==fileLoadGeneration)return;
+if(i%20===0)showToast(`PDFを読み込んでいます… ${i}/${pdf.numPages}`);
+const pdfPage=await pdf.getPage(i);let page='';
+try{
+const content=await pdfPage.getTextContent();
+for(const item of content.items){
+if(page&&/[A-Za-z0-9]$/.test(page)&&/^[A-Za-z0-9]/.test(item.str))page+=' ';
+page+=item.str;if(item.hasEOL)page+='\n';
+}
+}finally{if(pdfPage.cleanup)pdfPage.cleanup()}
+totalChars+=page.length;
+if(totalChars>MAX_TEXT_CHARS)throw new Error('本文が大きすぎます（上限500万字）');
+pages.push(page);
+}
+}finally{await loadingTask.destroy().catch(()=>{})}
       text=pages.join('\n\n');
       if(!text.trim())throw new Error('PDFから文字を取り出せませんでした（画像だけのPDFかもしれません）');
     }else throw new Error(ext?'対応していない形式です（TXT / Excel / CSV / Word / PDF）':'拡張子がないため形式を判定できません');
     if(generation!==fileLoadGeneration)return;
-    const title=file.name.replace(/\.[^.]+$/,'').trim()||'無題';
-    const result=await saveAndOpen(title,text);
-    showToast(result.saved?`「${file.name}」を読み込みました`:'保存できませんでしたが本文を開きました');
+ const title=file.name.replace(/\.[^.]+$/,'').trim()||'無題';
+if(operationGeneration!==opGeneration){
+/* 読み込み中に別作品へ移っていたら画面を乗っ取らず本棚保存だけする */
+const result=await saveAndOpen(title,text,{open:false});
+showToast(result.saved?`「${file.name}」を本棚に保存しました`:'保存できませんでした');
+return;
+}
+const result=await saveAndOpen(title,text);
+showToast(result.saved?`「${file.name}」を読み込みました`:'保存できませんでしたが本文を開きました');
   }catch(err){
     if(generation===fileLoadGeneration){console.error(err);showToast('読み込みに失敗しました：'+(err?.message||err))}
   }finally{if(generation===fileLoadGeneration){fileLoading=false;document.getElementById('file-input').value=''}}
 }
 document.getElementById('file-input').addEventListener('change',e=>handleBookFile(e.target.files?.[0]));
+let nativePickInFlight=false;
 window.__nativeFilePicked=async()=>{
-  fileLoading=true;
-  try{
-    const q='?t='+Date.now();
-    const meta=await (await fetch('./picked-file-meta'+q,{cache:'no-store'})).json();
-    const blob=await (await fetch('./picked-file'+q,{cache:'no-store'})).blob();
-    const file=new File([blob],meta.name||'無題');
-    if(meta.kind==='backup')await handleBackupFile(file);else await handleBookFile(file);
-  }catch(err){showToast('選択したファイルを読み込めませんでした：'+(err?.message||err))}
-  finally{fileLoading=false}
+if(nativePickInFlight)return;
+nativePickInFlight=true;
+const generation=++fileLoadGeneration;fileLoading=true;
+try{
+const q='?t='+Date.now();
+const metaRes=await fetch('./picked-file-meta'+q,{cache:'no-store'});
+if(!metaRes.ok)throw new Error('選択ファイルの情報がありません');
+const meta=await metaRes.json();
+const fileRes=await fetch('./picked-file'+q,{cache:'no-store'});
+if(!fileRes.ok)throw new Error('選択ファイルが見つかりません');
+const blob=await fileRes.blob();
+const file=new File([blob],meta.name||'無題');
+if(meta.kind==='backup')await handleBackupFile(file);else await handleBookFile(file);
+}catch(err){showToast('選択したファイルを読み込めませんでした：'+(err?.message||err))}
+finally{nativePickInFlight=false;if(generation===fileLoadGeneration)fileLoading=false}
 };
 document.querySelectorAll('label.file-btn').forEach(label=>{
   label.addEventListener('click',e=>{
@@ -756,14 +1046,14 @@ window.__handleAndroidBack=()=>{
   return false;
 };
 (async function init(){
+  try{loadPrefs();syncHeaderHeight();await showHome()}
+  catch(err){homeScreen.hidden=false;homeBooks.innerHTML='<div class="home-empty">起動に失敗しました。再読み込みしてください。<br>'+String(err?.message||err).replace(/[<>&]/g,'')+'</div>'}
+})();
   if('serviceWorker' in navigator){
     navigator.serviceWorker.register('./sw.js').then(reg=>{
       reg.addEventListener('updatefound',()=>{const worker=reg.installing;worker?.addEventListener('statechange',()=>{if(worker.state==='installed'&&navigator.serviceWorker.controller)showToast('新しい版があります。再読み込みしてください')})});
     }).catch(()=>{});
   }
-  try{loadPrefs();syncHeaderHeight();await showHome()}
-  catch(err){homeScreen.hidden=false;homeBooks.innerHTML='<div class="home-empty">起動に失敗しました。再読み込みしてください。<br>'+String(err?.message||err).replace(/[<>&]/g,'')+'</div>'}
-})();
 </script>
 </body>
 </html>
