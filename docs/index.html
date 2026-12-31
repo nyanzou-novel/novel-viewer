@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="未発表原稿小説読書ビューワー">
 <meta name="theme-color" content="#2c3e50">
-<title>未発表原稿小説読書ビューワー v1.4.1</title>
+<title>未発表原稿小説読書ビューワー v1.5.0</title>
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
 <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png">
@@ -75,6 +75,12 @@
   #viewer.mode-vertical-h p.bookmark-pinned,#viewer.mode-vertical-v p.bookmark-pinned{border-right:3px solid #ff9800}
   #viewer.mode-horizontal p.bookmark-pinned{border-left:3px solid #ff9800;padding-left:6px}
   #viewer p.flash{background:rgba(255,160,0,.45)!important;transition:background 1.2s ease-out}
+  /* ルビ表示（v1.5.0）: ruby-position:over は横書きで上、縦書き(vertical-rl)で右に付く標準配置。
+     本文line-height:1.9の行間に収まるよう rt は半分の大きさにする */
+  #viewer ruby{ruby-position:over;ruby-align:center}
+  #viewer rt{font-size:.5em;line-height:1.1;letter-spacing:0;font-weight:normal}
+  /* 傍点表示（v1.5.0）: text-emphasis-position:over right は横書きで上、縦書き(vertical-rl)で右に付く標準配置 */
+  #viewer .boten{-webkit-text-emphasis:filled sesame;text-emphasis:filled sesame;-webkit-text-emphasis-position:over right;text-emphasis-position:over right}
   #viewer.mode-horizontal{writing-mode:horizontal-tb;overflow-y:auto;overflow-x:hidden}
   #viewer.mode-vertical-h{writing-mode:vertical-rl;text-orientation:upright;overflow-x:auto;overflow-y:hidden}
   #viewer.mode-vertical-h p{margin-bottom:0;margin-left:1em}
@@ -173,7 +179,7 @@
 <section id="home-screen" hidden>
   <div class="home-inner">
     <h1>未発表原稿小説読書ビューワー</h1>
-    <p class="home-lead">未発表原稿を、外部へ送らずに読むためのビューワーです。タイトルをタップすると、前回読んだ続きから開きます。</p>
+    <p class="home-lead">未発表原稿を、外部へ送らずに読むためのビューワーです。ルビ（｜漢字《かんじ》）と傍点（《《強調》》）の表示に対応しています。タイトルをタップすると、前回読んだ続きから開きます。</p>
     <h2 class="home-heading">📚 本棚</h2>
     <div id="home-books"></div>
     <p class="home-author">製作者：猫蔵（ニャンゾウ）<br>
@@ -192,11 +198,11 @@ const DB_NAME='my_novel_viewer_db', STORE_NAME='books', PREFS_KEY='my_novel_view
 const viewer=document.getElementById('viewer'), menuBar=document.getElementById('menu-bar');
 const progressBadge=document.getElementById('progress-badge'), toastEl=document.getElementById('toast');
 const homeScreen=document.getElementById('home-screen'), homeBooks=document.getElementById('home-books');
-let currentBook=null, saveTimer=null, searchFrom=0, lastSearchQuery='', operationGeneration=0, fileLoadGeneration=0, fileLoading=false;
+let currentBook=null, currentLines=[], saveTimer=null, searchFrom=0, lastSearchQuery='', searchHitPara=-1, searchHitCount=0, operationGeneration=0, fileLoadGeneration=0, fileLoading=false;
 const MAX_FILE_BYTES=50*1024*1024, MAX_TEXT_CHARS=5000000, MAX_LINES=200000, MAX_BACKUP_BOOKS=1000;
 let prefs={mode:'mode-vertical-h',fontSize:18,font:'mincho',themeIndex:0,lastBookId:null};
 const themes=['','theme-sepia','theme-dark'];
-const headingRe=/^(第[0-9０-９一二三四五六七八九十百千]+[章話節編回]|プロローグ|エピローグ|序章|終章|幕間|番外編|【.+】|[#＃]{1,3}\s*)/;
+const headingRe=/^(第[0-9０-９一二三四五六七八九十百千]+[章話節編回部]|プロローグ|エピローグ|序章|終章|幕間|番外編|【.+】|[#＃]{1,3}\s*)/;
 
 function showToast(msg){toastEl.textContent=msg;toastEl.classList.add('show');clearTimeout(showToast._t);showToast._t=setTimeout(()=>toastEl.classList.remove('show'),2400)}
 function normalizePrefs(){const modes=['mode-vertical-h','mode-vertical-v','mode-horizontal'];if(!modes.includes(prefs.mode))prefs.mode='mode-vertical-h';prefs.fontSize=Math.min(36,Math.max(12,Number(prefs.fontSize)||18));prefs.font=prefs.font==='gothic'?'gothic':'mincho';prefs.themeIndex=[0,1,2].includes(prefs.themeIndex)?prefs.themeIndex:0;if(typeof prefs.lastBookId!=='string')prefs.lastBookId=null}
@@ -238,7 +244,9 @@ async function idb(mode,fn){const db=await openDB();return new Promise((resolve,
 const FALLBACK_BOOKS_KEY='my_novel_viewer_books_fallback';
 let indexedDBAvailablePromise=null;
 function fallbackBooks(){
-  const raw=localStorage.getItem(FALLBACK_BOOKS_KEY);if(!raw)return[];
+  let raw=null;
+  try{raw=localStorage.getItem(FALLBACK_BOOKS_KEY)}catch(_){return[]}
+  if(!raw)return[];
   try{const books=JSON.parse(raw);return Array.isArray(books)?books.map(normalizeBook).filter(Boolean):[]}
   catch(_){try{localStorage.setItem(FALLBACK_BOOKS_KEY+'_corrupt_'+Date.now(),raw);localStorage.removeItem(FALLBACK_BOOKS_KEY)}catch(__){}return[]}
 }
@@ -296,19 +304,86 @@ function closeModalOnBg(e,id){if(e.target.id===id)closeModal(id)}
 viewer.addEventListener('dblclick',toggleMenu);
 document.addEventListener('keydown',e=>{if(e.key==='Escape')document.querySelectorAll('.modal-overlay.open').forEach(m=>m.classList.remove('open'))});
 
+function escapeHtml(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;')}
+/* ルビ・傍点表示変換（v1.5.0）: 本文データ自体は変えず、表示だけ変換する。
+   XSS対策として本文をエスケープした後にルビ・傍点変換だけを適用する。
+   ｜漢字《かんじ》／漢字《かんじ》／剣《ソード・オブ・ライト》対応。
+   親文字に｜・句読点・空白・括弧を含めないので、行内の単独｜で本文を飲み込まない。
+   親文字のない《火球》は中身そのものを本文表示する。
+   傍点《《強調》》は span.boten（text-emphasis）にする。傍点の中のルビ・ルビの中の傍点・
+   傍点の入れ子も、対応する閉じ括弧を数えて拾う。閉じていない・空・長すぎる（200字超）ものは
+   変換せず原文のまま表示し、本文が消えることはない */
+function applyRubyHtml(escaped){
+  return escaped
+    .replace(/[｜|]([^《》\n｜|、。！？!?…「」『』（）()【】〈〉\s　]{1,30})《([^《》\n]{1,30})》/g,'<ruby>$1<rt>$2</rt></ruby>')
+    .replace(/([一-龠々〆ヶ]{1,12}|[A-Za-z][A-Za-z0-9]{0,19})《([ぁ-んァ-ヶー・]{1,30})》/g,'<ruby>$1<rt>$2</rt></ruby>')
+    .replace(/《([^《》\n]{1,30})》/g,'$1');
+}
+/* ルビ・傍点記法を外した平文（親文字だけ残す）。検索・目次・見出し判定用。
+   表示テキスト（textContent）は読みが連結されて「明日あしたは」になるため使わない */
+function plainLineText(line){
+  let t=String(line||'');
+  for(let i=0;i<4;i++){
+    const next=t.replace(/《《([^《》\n]{1,200})》》/g,'$1');
+    if(next===t)break;t=next;
+  }
+  return t
+    .replace(/[｜|]([^《》\n｜|、。！？!?…「」『』（）()【】〈〉\s　]{1,30})《([^《》\n]{1,30})》/g,'$1')
+    .replace(/([一-龠々〆ヶ]{1,12}|[A-Za-z][A-Za-z0-9]{0,19})《([ぁ-んァ-ヶー・]{1,30})》/g,'$1')
+    .replace(/《([^《》\n]{1,30})》/g,'$1');
+}
+function rubyHtml(line){
+  const escaped=escapeHtml(line);
+  const placeholders=[];
+  let marker='\uE000';
+  while(escaped.includes(marker))marker+='\uE002';
+  function extractBoten(str){
+    let out='',i=0;
+    while(i<str.length){
+      const start=str.indexOf('《《',i);
+      if(start<0){out+=str.slice(i);break}
+      let depth=2,j=start+2,close=-1;
+      while(j<str.length){
+        const c=str[j];
+        if(c==='\n')break;
+        if(c==='《')depth++;
+        else if(c==='》'){depth--;if(depth===0){if(str[j-1]==='》')close=j;break}}
+        j++;
+      }
+      const content=close>=0?str.slice(start+2,close-1):'';
+      if(close<0||!content||content.length>200){
+        /* 壊れた記法は《《自体を退避して原文のまま残す。そのまま通すと
+           直後のルビ変換が内側の《強調》を剥がして原文が欠損する */
+        const ph=marker+placeholders.length+'\uE001';
+        placeholders.push('《《');
+        out+=str.slice(i,start)+ph;i=start+2;continue;
+      }
+      const inner=applyRubyHtml(extractBoten(content));
+      const ph=marker+placeholders.length+'\uE001';
+      placeholders.push('<span class="boten">'+inner+'</span>');
+      out+=str.slice(i,start)+ph;
+      i=close+1;
+    }
+    return out;
+  }
+  let html=applyRubyHtml(extractBoten(escaped));
+  for(let k=placeholders.length-1;k>=0;k--)html=html.split(marker+k+'\uE001').join(placeholders[k]);
+  return html;
+}
 function renderBook(rawBook){
   clearTimeout(saveTimer);
   if(currentBook&&currentBook.id!==rawBook?.id)persistPosition().catch(()=>{});
   const book=normalizeBook(rawBook);if(!book)return showToast('作品データを開けませんでした');
   const generation=++operationGeneration;homeScreen.hidden=true;
-  currentBook=book; prefs.lastBookId=book.id; savePrefs(); searchFrom=0;lastSearchQuery='';
+  currentBook=book; prefs.lastBookId=book.id; savePrefs(); searchFrom=0;lastSearchQuery='';searchHitPara=-1;searchHitCount=0;
   document.title=book.title+' | 未発表原稿小説読書ビューワー';
   const lines=(book.text||'').replace(/\r\n?/g,'\n').split('\n');
+  currentLines=lines;
   const frag=document.createDocumentFragment();
   lines.forEach((line,idx)=>{
     const p=document.createElement('p'); p.dataset.index=idx;
     if(line.trim()===''){p.className='blank';p.textContent='\u00A0'}
-    else{p.textContent=line;if(headingRe.test(line.trim()))p.classList.add('heading')}
+    else{p.innerHTML=rubyHtml(line);if(headingRe.test(plainLineText(line).trim()))p.classList.add('heading')}
     if(book.bookmarkIndex===idx)p.classList.add('bookmark-pinned');
     frag.appendChild(p);
   });
@@ -390,7 +465,7 @@ window.__persistPosition=()=>persistPosition().catch(()=>{});
 async function showHome(){
   if(fileLoading)return;
   clearTimeout(saveTimer);const generation=++operationGeneration;await persistPosition().catch(()=>{});if(generation!==operationGeneration)return;
-  currentBook=null; searchFrom=0;
+  currentBook=null; currentLines=[]; searchFrom=0;searchHitPara=-1;searchHitCount=0;
   document.title='未発表原稿小説読書ビューワー';
   viewer.innerHTML='';
   homeScreen.hidden=false;
@@ -417,7 +492,9 @@ async function showHome(){
 }
 async function openBookshelfModal(){
   const listEl=document.getElementById('bookshelf-list');
-  const books=(await getAllBooks()).sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0));
+  let books=[];
+  try{books=(await getAllBooks()).sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0))}
+  catch(_){showToast('本棚を読み込めませんでした');return}
   listEl.innerHTML='';
   if(!books.length)listEl.innerHTML='<div style="padding:12px;opacity:.7">保存された作品はありません</div>';
   books.forEach(b=>{
@@ -476,7 +553,7 @@ function openTocModal(){
   const listEl=document.getElementById('toc-list');listEl.innerHTML='';
   if(!currentBook){listEl.innerHTML='<div style="padding:12px;opacity:.7">作品が開かれていません</div>';return openModal('toc-modal')}
   const items=[];
-  viewer.querySelectorAll('p').forEach((p,idx)=>{const t=p.textContent.trim();if(t&&headingRe.test(t))items.push({idx,text:t.slice(0,50)})});
+  viewer.querySelectorAll('p').forEach((p,idx)=>{const t=plainLineText(currentLines[idx]||'').trim();if(t&&headingRe.test(t))items.push({idx,text:t.slice(0,50)})});
   if(!items.length)listEl.innerHTML='<div style="padding:12px;opacity:.7">見出しが見つかりませんでした</div>';
   items.forEach(item=>{
     const row=document.createElement('div');row.className='list-item';row.textContent=item.text;
@@ -490,15 +567,32 @@ function searchInBook(){
   const input=document.getElementById('search-query');input.value=lastSearchQuery;
   openModal('search-modal');setTimeout(()=>input.focus(),50);
 }
+function countOccurrences(text,q){
+  if(!q)return 0;let count=0,at=0;
+  while((at=text.indexOf(q,at))>=0){count++;at+=q.length}
+  return count;
+}
 function runSearch(){
   if(!currentBook)return;
   const q=document.getElementById('search-query').value;if(!q)return showToast('検索する言葉を入れてください');
-  if(q!==lastSearchQuery){searchFrom=0;lastSearchQuery=q}
+  if(q!==lastSearchQuery){searchFrom=0;searchHitPara=-1;searchHitCount=0;lastSearchQuery=q}
   const ps=[...viewer.querySelectorAll('p')];
   for(let n=0;n<ps.length;n++){
     const i=(searchFrom+n)%ps.length;
-    if(ps[i].textContent.includes(q)){searchFrom=i+1;closeModal('search-modal');scrollToParagraph(i,true);showToast(`「${q}」が見つかりました`);return}
+    /* 原文（記法込み）・平文（親文字のみ）・表示（読み連結）のどれかで当てる。
+       同一段落に複数ある場合は、拾った個数を覚えて次回に続きを拾う */
+    const occ=Math.max(
+      countOccurrences(currentLines[i]||'',q),
+      countOccurrences(plainLineText(currentLines[i]||''),q),
+      countOccurrences(ps[i].textContent,q));
+    const already=(i===searchHitPara)?searchHitCount:0;
+    if(occ>already){
+      if(i===searchHitPara)searchHitCount++;else{searchHitPara=i;searchHitCount=1}
+      searchFrom=i;closeModal('search-modal');scrollToParagraph(i,true);
+      showToast(`「${q}」が見つかりました`);return;
+    }
   }
+  searchFrom=0;searchHitPara=-1;searchHitCount=0;
   showToast(`「${q}」は見つかりませんでした`);
 }
 document.getElementById('search-query').addEventListener('keydown',e=>{if(e.key==='Enter')runSearch()});
@@ -555,20 +649,25 @@ function decodeTextBuffer(buf){
 }
 function workbookToText(wb){
   if(!wb?.SheetNames?.length)throw new Error('シートがありません');if(wb.SheetNames.length>500)throw new Error('シート数が多すぎます');
-  const out=[];let cells=0;
+  const blocks=[];let cells=0;
   for(const name of wb.SheetNames){
     const sheet=wb.Sheets[name];if(wb.Workbook?.Sheets?.find(x=>x.name===name)?.Hidden)continue;
     const rows=XLSX.utils.sheet_to_json(sheet,{header:1,raw:false,defval:''});cells+=rows.reduce((n,r)=>n+r.length,0);if(cells>2000000)throw new Error('セル数が多すぎます');
     const lines=rows.map(r=>r.map(c=>String(c??'')).filter(c=>c.trim()!=='').join('　'));
     while(lines.length&&lines[lines.length-1].trim()==='')lines.pop();
     if(!lines.some(l=>l.trim()!==''))continue;
-    if(wb.SheetNames.length>1)out.push(`【${name}】`);
-    let blank=false;
+    const body=[];let blank=false;
     for(const line of lines){
-      if(line.trim()===''){if(!blank)out.push('');blank=true}
-      else{out.push(line);blank=false}
+      if(line.trim()===''){if(!blank)body.push('');blank=true}
+      else{body.push(line);blank=false}
     }
-    out.push('');
+    blocks.push({name,body});
+  }
+  /* 見出しは非表示・空シートを除いた実シート数で判定する */
+  const out=[];
+  for(const block of blocks){
+    if(blocks.length>1)out.push(`【${block.name}】`);
+    out.push(...block.body,'');
   }
   return out.join('\n');
 }
@@ -627,7 +726,7 @@ async function handleBookFile(file){
     showToast(result.saved?`「${file.name}」を読み込みました`:'保存できませんでしたが本文を開きました');
   }catch(err){
     if(generation===fileLoadGeneration){console.error(err);showToast('読み込みに失敗しました：'+(err?.message||err))}
-  }finally{fileLoading=false;document.getElementById('file-input').value=''}
+  }finally{if(generation===fileLoadGeneration){fileLoading=false;document.getElementById('file-input').value=''}}
 }
 document.getElementById('file-input').addEventListener('change',e=>handleBookFile(e.target.files?.[0]));
 window.__nativeFilePicked=async()=>{
