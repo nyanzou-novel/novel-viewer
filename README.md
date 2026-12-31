@@ -11,17 +11,17 @@ Excel原稿を、そのまま小説として縦書きで読めます。原稿の
 
 ## ダウンロード
 
-最新版は [GitHub Releases](https://github.com/nyanzou-novel/novel-viewer/releases/tag/v1.5.0) からダウンロードしてください。
+最新版は [GitHub Releases](https://github.com/nyanzou-novel/novel-viewer/releases/tag/v1.5.2) からダウンロードしてください。
 
-- **Android版**：[未発表原稿小説読書ビューワー_Android版_v1.5.0_20261231.apk](https://github.com/nyanzou-novel/novel-viewer/releases/download/v1.5.0/_Android._v1.5.0_20261231.apk)
-- **Mac・PC版**：[未発表原稿小説読書ビューワー_Mac・PC版_v1.5.0_20261231.html](https://github.com/nyanzou-novel/novel-viewer/releases/download/v1.5.0/_Mac.PC._v1.5.0_20261231.html)
-- **全部入り**：[未発表原稿小説読書ビューワー_v1.5.0_無料公開版_20261231.zip](https://github.com/nyanzou-novel/novel-viewer/releases/download/v1.5.0/_v1.5.0_._20261231.zip)
+- **Android版**：[未発表原稿小説読書ビューワー_Android版_v1.5.2_20261231.apk](https://github.com/nyanzou-novel/novel-viewer/releases/download/v1.5.2/_Android._v1.5.2_20261231.apk)
+- **Mac・PC版**：[未発表原稿小説読書ビューワー_Mac・PC版_v1.5.2_20261231.html](https://github.com/nyanzou-novel/novel-viewer/releases/download/v1.5.2/_Mac.PC._v1.5.2_20261231.html)
+- **全部入り**：[未発表原稿小説読書ビューワー_v1.5.2_無料公開版_20261231.zip](https://github.com/nyanzou-novel/novel-viewer/releases/download/v1.5.2/_v1.5.2_._20261231.zip)
 
 ## 配布ファイルのSHA-256
 
-- `未発表原稿小説読書ビューワー_Android版_v1.5.0_20261231.apk` SHA-256 `29e5bd235098b094bccbb5b021737ba41720545734eecf57347c3aa6273dd4f0`
-- `未発表原稿小説読書ビューワー_Mac・PC版_v1.5.0_20261231.html` SHA-256 `dfa000915515ccfe85aeb6e69c03d15d51162110a4623ec4cebee3b1f098c44f`
-- `未発表原稿小説読書ビューワー_v1.5.0_無料公開版_20261231.zip` SHA-256 `529bcee695e49ae1bbc21fccbf6e7b6eaabe5a26d88149d4c4c25fb5f4291dac`
+- `未発表原稿小説読書ビューワー_Android版_v1.5.2_20261231.apk` SHA-256 `f131f9d07a9c853c829f897d21f21433d250c267336fc4b7f2e48d9087391afd`（GitHub上のファイル名 `_Android._v1.5.2_20261231.apk`）
+- `未発表原稿小説読書ビューワー_Mac・PC版_v1.5.2_20261231.html` SHA-256 `bc11a4146b5cf809a6d760b7f0349cc8c46b90a03dc28aad7f834b109b3ba77b`（GitHub上のファイル名 `_Mac.PC._v1.5.2_20261231.html`）
+- `未発表原稿小説読書ビューワー_v1.5.2_無料公開版_20261231.zip` SHA-256 `980476f2bd7e8460be628ec15a3230758cfc071f17f1cf5cd6b5cd2bbdaab40e`（GitHub上のファイル名 `_v1.5.2_._20261231.zip`）
 
 ## iPhone / iPad
 
