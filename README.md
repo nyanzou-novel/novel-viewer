@@ -11,17 +11,17 @@ Excel原稿を、そのまま小説として縦書きで読めます。原稿の
 
 ## ダウンロード
 
-最新版は [GitHub Releases](https://github.com/nyanzou-novel/novel-viewer/releases/tag/v1.4.1) からダウンロードしてください。
+最新版は [GitHub Releases](https://github.com/nyanzou-novel/novel-viewer/releases/tag/v1.5.0) からダウンロードしてください。
 
-- **Android版**：[未発表原稿小説読書ビューワー_Android版_v1.4.1_20261224.apk](https://github.com/nyanzou-novel/novel-viewer/releases/download/v1.4.1/_Android._v1.4.1_20261224.apk)
-- **Mac・PC版**：[未発表原稿小説読書ビューワー_Mac・PC版_v1.4.1_20261224.html](https://github.com/nyanzou-novel/novel-viewer/releases/download/v1.4.1/_Mac.PC._v1.4.1_20261224.html)
-- **全部入り**：[未発表原稿小説読書ビューワー_v1.4.1_無料公開版_20261224.zip](https://github.com/nyanzou-novel/novel-viewer/releases/download/v1.4.1/_v1.4.1_._20261224.zip)
+- **Android版**：[未発表原稿小説読書ビューワー_Android版_v1.5.0_20261231.apk](https://github.com/nyanzou-novel/novel-viewer/releases/download/v1.5.0/_Android._v1.5.0_20261231.apk)
+- **Mac・PC版**：[未発表原稿小説読書ビューワー_Mac・PC版_v1.5.0_20261231.html](https://github.com/nyanzou-novel/novel-viewer/releases/download/v1.5.0/_Mac.PC._v1.5.0_20261231.html)
+- **全部入り**：[未発表原稿小説読書ビューワー_v1.5.0_無料公開版_20261231.zip](https://github.com/nyanzou-novel/novel-viewer/releases/download/v1.5.0/_v1.5.0_._20261231.zip)
 
 ## 配布ファイルのSHA-256
 
-- `未発表原稿小説読書ビューワー_Android版_v1.4.1_20261224.apk` SHA-256 `4a35eb8c262877469cdfcabfc8ed23ac6c303125373272b1089aedc322250331`
-- `未発表原稿小説読書ビューワー_Mac・PC版_v1.4.1_20261224.html` SHA-256 `48527883f02eddc1f8e1e1a012dcce0947ac95e4deb81bd7d087e70b8a06833c`
-- `未発表原稿小説読書ビューワー_v1.4.1_無料公開版_20261224.zip` SHA-256 `96f76d1bf9177975e89bd3c4af4b33dd183dee906dd3e948bbca838ea8898f25`
+- `未発表原稿小説読書ビューワー_Android版_v1.5.0_20261231.apk` SHA-256 `29e5bd235098b094bccbb5b021737ba41720545734eecf57347c3aa6273dd4f0`
+- `未発表原稿小説読書ビューワー_Mac・PC版_v1.5.0_20261231.html` SHA-256 `dfa000915515ccfe85aeb6e69c03d15d51162110a4623ec4cebee3b1f098c44f`
+- `未発表原稿小説読書ビューワー_v1.5.0_無料公開版_20261231.zip` SHA-256 `529bcee695e49ae1bbc21fccbf6e7b6eaabe5a26d88149d4c4c25fb5f4291dac`
 
 ## iPhone / iPad
 
@@ -36,6 +36,7 @@ PWA版のファイルは [`docs/`](docs/) にあります。
 - 縦書き（横スクロール）／縦書き（縦スクロール）／横書き
 - 起動時はホーム画面に本棚が並び、タイトルを選ぶと前回読んだ続きから開く
 - 作品ごとに読了位置を自動保存。別に残したい場所へしおりも保存可能
+- ルビ（｜漢字《かんじ》）と傍点（《《強調》》）の表示に対応
 - 本文検索、文字サイズ、明朝／ゴシック、背景テーマ切り替え
 - 本棚バックアップの保存・復元
 
